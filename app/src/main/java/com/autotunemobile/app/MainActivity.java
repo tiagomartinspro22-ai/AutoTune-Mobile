@@ -34,6 +34,8 @@ public class MainActivity extends Activity {
  private TextView pageTitle,liveBadge;
  private Button recordShortcut;
  private int currentPage=0;
+ private java.util.Map<String,Integer> undoMix;
+ private static final int PATCH_IMPORT=61,PATCH_EXPORT=62;
  private final java.util.IdentityHashMap<SeekBar,TextView> readouts=new java.util.IdentityHashMap<>();
  private final java.util.IdentityHashMap<SeekBar,String> units=new java.util.IdentityHashMap<>();
  private Switch classic;
@@ -64,7 +66,7 @@ public class MainActivity extends Activity {
   TextView t=StudioUi.label(this,label,13,StudioUi.FG);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
   TextView number=StudioUi.label(this,"",13,StudioUi.ACC);number.setTypeface(android.graphics.Typeface.MONOSPACE,android.graphics.Typeface.BOLD);row.addView(number);
   SeekBar s=new SeekBar(this);s.setMax(max);s.setProgress(value);s.setContentDescription(label);s.setProgressTintList(ColorStateList.valueOf(StudioUi.ACC));s.setThumbTintList(ColorStateList.valueOf(0xffe4d7ff));
-  s.setMinHeight(StudioUi.dp(this,44));l.addView(s);
+  s.setMinimumHeight(StudioUi.dp(this,44));l.addView(s);
   String unit=label.startsWith("Formants")?"formant":label.startsWith("EQ")?"tone":label.startsWith("Tempo")?"BPM":max==200?"ms":"%";
   units.put(s,unit);readouts.put(s,number);number.setText(formatted(s));return s;
  }
@@ -86,7 +88,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);header.addView(top);
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   TextView brand=StudioUi.label(this,"AUTOTUNE",24,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);identity.addView(brand);
-  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  09.3",10,StudioUi.ACC));
+  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  09.4",10,StudioUi.ACC));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);liveBadge.setBackground(StudioUi.bg(this,0xff252638,0,12));int bp=StudioUi.dp(this,8);liveBadge.setPadding(bp,bp,bp,bp);top.addView(liveBadge);
   StudioUi.gap(header,6);
   LinearLayout transport=StudioUi.row(this);header.addView(transport);
@@ -148,6 +150,12 @@ public class MainActivity extends Activity {
   tempoSync=new Switch(this);tempoSync.setText("Synchroniser le delay au tempo");tempoSync.setChecked(MonitorService.tempoSync);mixPanel.addView(tempoSync);
   bpm=knob(mixPanel,"Tempo · 50–200 BPM",150,MonitorService.bpm-50);
   Button dry=StudioUi.button(this,"Couper les effets · garder la correction",false);mixPanel.addView(dry);dry.setOnClickListener(v->{updating=true;comp.setProgress(0);space.setProgress(0);echo.setProgress(0);tone.setProgress(100);duck.setProgress(0);warmth.setProgress(0);updating=false;applyTune();});
+  StudioUi.gap(l,12);
+  LinearLayout ai=StudioUi.panel(this);l.addView(ai);ai.addView(StudioUi.label(this,"ASSISTANT MIX  /  EXPÉRIMENTAL",11,StudioUi.ACC));
+  ai.addView(StudioUi.label(this,"Échange de réglages JSON avec ChatGPT. Aucun fichier audio envoyé automatiquement.",13,StudioUi.MUTED));
+  Button shareMix=StudioUi.button(this,"Exporter mes réglages",false);ai.addView(shareMix);shareMix.setOnClickListener(v->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"vocal.mixpatch.json"),PATCH_EXPORT));
+  Button loadMix=StudioUi.button(this,"Importer une proposition ChatGPT",true);ai.addView(loadMix);loadMix.setOnClickListener(v->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),PATCH_IMPORT));
+  Button undo=StudioUi.button(this,"Annuler le dernier mix importé",false);ai.addView(undo);undo.setOnClickListener(v->{if(undoMix==null){Toast.makeText(this,"Aucun mix à annuler",Toast.LENGTH_SHORT).show();return;}if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de modifier le mix",Toast.LENGTH_SHORT).show();return;}java.util.Map<String,Integer> prev=undoMix;undoMix=null;applyMix(prev);});
   l=pages[3];
   LinearLayout usb=StudioUi.panel(this);l.addView(usb);usb.addView(StudioUi.label(this,"INTERFACE AUDIO  /  USB",11,StudioUi.ACC));
   usb.addView(StudioUi.label(this,"Casque à faible volume. Retour direct de la carte coupé. Arrêt via la notification.",12,StudioUi.MUTED));
@@ -174,8 +182,29 @@ public class MainActivity extends Activity {
   try{startForegroundService(i);}catch(RuntimeException ex){MonitorService.starting=false;MonitorService.status="Erreur : "+ex.getMessage();}
   updateStatus();
  }
+ private java.util.Map<String,SeekBar> mixControls(){
+  java.util.Map<String,SeekBar> m=new java.util.LinkedHashMap<>();m.put("amount",amount);m.put("retune_ms",speed);m.put("humanize",humanize);m.put("flex",flex);m.put("vibrato",vibrato);m.put("compression",comp);m.put("reverb",space);m.put("delay",echo);m.put("tone",tone);m.put("warmth",warmth);m.put("ducking",duck);m.put("formant_tenths",formant);m.put("tracking",tracking);return m;
+ }
+ private int offset(String key){return "tone".equals(key)?100:"formant_tenths".equals(key)?30:0;}
+ private java.util.Map<String,Integer> snapshotMix(){java.util.Map<String,Integer> m=new java.util.LinkedHashMap<>();for(java.util.Map.Entry<String,SeekBar> e:mixControls().entrySet())m.put(e.getKey(),e.getValue().getProgress()-offset(e.getKey()));return m;}
+ private void applyMix(java.util.Map<String,Integer> patch){updating=true;for(java.util.Map.Entry<String,Integer> e:patch.entrySet())mixControls().get(e.getKey()).setProgress(e.getValue()+offset(e.getKey()));MonitorService.presetIndex=-1;updating=false;applyTune();showPreset();}
+ private void patchResult(int request,int result,Intent data){
+  if(result!=RESULT_OK||data==null||data.getData()==null)return;
+  Uri uri=data.getData();
+  if(request==PATCH_EXPORT){
+   try{String json=MixPatch.encode(snapshotMix());analysis.execute(()->{try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new java.io.IOException("Destination");out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,"Réglages exportés",Toast.LENGTH_SHORT).show();});}catch(Exception e){patchError(e);}});}catch(Exception e){patchError(e);}return;
+  }
+  analysis.execute(()->{try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+   if(in==null)throw new java.io.IOException("Source");java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1){if(out.size()+n>16384)throw new java.io.IOException("Fichier trop grand");out.write(b,0,n);}
+   java.util.Map<String,Integer> patch=MixPatch.parse(out.toString("UTF-8"));
+   runOnUiThread(()->{if(isDestroyed())return;StringBuilder preview=new StringBuilder();java.util.Map<String,Integer> before=snapshotMix();for(java.util.Map.Entry<String,Integer> e:patch.entrySet())preview.append(e.getKey()).append(" : ").append(before.get(e.getKey())).append(" → ").append(e.getValue()).append("\n");
+   new android.app.AlertDialog.Builder(this).setTitle("Vérifier le mix proposé").setMessage(preview.toString()).setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->{if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de modifier le mix",Toast.LENGTH_SHORT).show();return;}undoMix=snapshotMix();applyMix(patch);}).show();});
+  }catch(Exception e){patchError(e);}});
+ }
+ private void patchError(Exception e){runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,"Mixpatch : "+e.getMessage(),Toast.LENGTH_LONG).show();});}
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
+  if(request==PATCH_IMPORT||request==PATCH_EXPORT){patchResult(request,result,data);return;}
   if(request==ProjectPanel.EXPORT){projectsPanel.result(result,data);return;}
   if(request==ProjectPanel.IMPORT){projectsPanel.importResult(result,data);return;}
   if(request!=20||result!=RESULT_OK||data==null||data.getData()==null)return;

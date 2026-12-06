@@ -16,3 +16,6 @@ Auburn Sounds Graillon 3 is a proprietary desktop effect; no Android binary/sour
 
 ## A9.3 UI milestone
 Four navigable native workspaces, compact persistent monitoring/record/stop transport, actual REC/LIVE status, numerical slider readouts, screen restoration and distinct advanced controls. No fake timeline or inactive future tools in the interface. Android device visual testing pending.
+
+## ChatGPT assistant bridge
+A9.4: manual JSON export/import of live vocal controls, validation and confirmation, one-step in-session undo; local MCP proposal tools. No connected remote phone control yet. Native AutoMix/Voice Cleaner and multitrack remain future milestones. See plugin/README.md.
