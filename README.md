@@ -1,3 +1,7 @@
-# AutoTune Mobile
+# AutoTune Mobile — Alpha 1
 
-Independent Android vocal processing project. Alpha 1 targets USB full-duplex monitoring on Honor Magic V5 with PreSonus AudioBox GO. Native C++ audio, Oboe/AAudio, low-latency callbacks, explicit USB input/output routing, conservative output gain, 48 kHz where supported. Target round-trip latency below 10 ms, not guaranteed. Validate with physical loopback and underrun counts before adding pitch correction. Later: natural pitch correction, formant and vibrato preservation, offline operation. BandLab integration is a separate feasibility investigation. No APK or hardware validation yet.
+Independent offline Android vocal processing project. Reference device: Honor Magic V5 and PreSonus AudioBox GO.
+This alpha is a USB monitoring diagnostic, not yet a pitch corrector. Uses native AAudio directly on API 28+, with exclusive/low-latency requests and shared fallback. No external DSP dependency.
+Select USB input/output, mic channel, buffer bursts and start with headphone volume low. Disable hardware direct monitoring (turn AudioBox GO mix toward playback) to assess software monitoring alone. Do not connect loudspeakers or make acoustic feedback loops.
+Displays actual routes, sample rate, buffer durations, xruns, short reads and peak. Buffer durations are NOT round-trip latency. Measure physical loopback with suitable line-level equipment before claiming <10 ms. Stop if noise or dropouts. No BandLab integration yet.
+Build with Gradle 8.9, JDK 17, Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. CI publishes debug APK artifact when successful. Hardware validation pending.
