@@ -1,0 +1,2 @@
+# A11.1 reference UI
+Adapt native layout to user reference: compact project header, transparent vector transport with circular record and active stop indicator, flat six-icon toolbar, smaller pastel track rows, thin borders, explicit system-bar/cutout/keyboard insets on Android 11+. Status details moved to settings, short toast feedback while hidden. Overlay panels, audio engine and editing unchanged. Screenshot match and inset behavior require on-device validation.

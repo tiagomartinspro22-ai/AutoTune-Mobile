@@ -57,7 +57,7 @@ final class ProjectPanel extends LinearLayout {
   LinearLayout transport=StudioUi.row(c);
   record=StudioUi.button(c,"● Enregistrer",true);StudioUi.weighted(transport,record);
   stop=StudioUi.button(c,"■ Fin de prise",false);StudioUi.weighted(transport,stop);
-  message=StudioUi.label(c,"Démarre le monitoring USB avant une prise.",12,StudioUi.MUTED);message.setTextSize(11);message.setMaxLines(1);message.setEllipsize(android.text.TextUtils.TruncateAt.END);addView(message);
+  message=StudioUi.label(c,"Démarre le monitoring USB avant une prise.",12,StudioUi.MUTED);message.setTextSize(11);message.setMaxLines(1);message.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){String value=s.toString();if(!message.isShown()&&!value.isEmpty()&&!value.startsWith("● REC"))Toast.makeText(host,value,Toast.LENGTH_SHORT).show();}public void afterTextChanged(android.text.Editable e){}});message.setEllipsize(android.text.TextUtils.TruncateAt.END);addView(message);
   masterButton=StudioUi.button(c,"Exporter le morceau · WAV 24 bits",true);masterButton.setOnClickListener(v->requestMaster());
   LinearLayout armRow=StudioUi.row(c);armedLabel=StudioUi.label(c,"REC : nouvelle piste",12,StudioUi.ACC);armedLabel.setMaxLines(1);addView(armedLabel);removeView(message);removeView(armedLabel);LinearLayout info=StudioUi.row(c);info.setGravity(android.view.Gravity.CENTER_VERTICAL);info.setPadding(StudioUi.dp(c,6),0,StudioUi.dp(c,6),0);info.addView(message,new LayoutParams(0,-2,1));armedLabel.setTextSize(10);info.addView(armedLabel,new LayoutParams(-2,-2));addView(info,0,new LayoutParams(-1,-2));Button fresh=StudioUi.button(c,"＋ Voix",false);armRow.addView(fresh);fresh.setOnClickListener(v->{if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}});Button undo=StudioUi.button(c,"Annuler reprise",false);armRow.addView(undo);undo.setOnClickListener(v->undoPunch());
   takes=new Spinner(c);tools=new LinearLayout(c);tools.setOrientation(VERTICAL);addView(tools);tools.addView(StudioUi.label(c,"PRISE SÉLECTIONNÉE",11,StudioUi.ACC));tools.addView(takes);
@@ -189,6 +189,8 @@ final class ProjectPanel extends LinearLayout {
    final String failure=error;final KeyEstimator.Result key=detected;host.runOnUiThread(()->{importing=false;if(host.isDestroyed())return;refreshTakes();if(failure==null&&project.equals(selectedProject())){if(key!=null){((MainActivity)host).autoInstrumentalKey(key);message.setText(key.usable()?"Instrumentale · AutoTune "+key.name():"Instrumentale · tonalité incertaine : "+key.name());}else message.setText("Instrumentale importée · analyse de tonalité indisponible");}else message.setText("Import : "+failure);update();});
   });
  }
+ boolean isPlaying(){return sessionPlaying&&session.active();}
+ void moveStatusTo(LinearLayout destination){View info=(View)message.getParent();if(info.getParent()==this){removeView(info);destination.addView(info,1);}}
  void moveToolsTo(LinearLayout destination){removeView(tools);destination.addView(tools);}
  void playShortcut(){if(play.isEnabled())play.performClick();else message.setText("Sélectionne une prise et termine l’enregistrement.");}
  void importShortcut(){if(importWav.isEnabled())importWav.performClick();else message.setText("Crée un projet avant d’importer.");}
