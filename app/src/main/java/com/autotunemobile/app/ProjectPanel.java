@@ -50,7 +50,7 @@ final class ProjectPanel extends LinearLayout {
   super(c);host=c;session=new SessionPlayback(c);root=new File(c.getFilesDir(),"projects");root.mkdirs();
   setOrientation(VERTICAL);
   timeline=new TakeTimeline(c,new TakeTimeline.Listener(){public void select(int row){if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering&&row>=0&&row<laneFiles.size()){int ix=wavs.indexOf(laneFiles.get(row));if(ix>=0){takes.setSelection(ix);timeline.setSelection(row);File file=laneFiles.get(row);armedTrack=PunchEdit.canPunch(file)?file:null;updateArmed();}}}public void seek(float seconds){if(MonitorService.nativeRecording()||preparingRecord)return;boolean resume=sessionPlaying;session.stop();sessionPlaying=false;pendingSeek=ClipOffset.clamp(Math.round(seconds*1000));if(player!=null)try{player.seekTo(Math.min(pendingSeek,player.getDuration()));}catch(IllegalStateException ignored){}timeline.setPosition(seconds);if(resume)playSession();}});
-  addView(timeline,new LayoutParams(-1,-2));
+  addView(timeline,new LayoutParams(-1,0,1));
   name=new EditText(c);name.setSingleLine(true);name.setHint("Nom du projet");
   newProject=StudioUi.button(c,"+ Nouveau projet",false);
   projects=new Spinner(c);
@@ -59,7 +59,7 @@ final class ProjectPanel extends LinearLayout {
   stop=StudioUi.button(c,"■ Fin de prise",false);StudioUi.weighted(transport,stop);
   message=StudioUi.label(c,"Démarre le monitoring USB avant une prise.",12,StudioUi.MUTED);message.setTextSize(11);message.setMaxLines(1);message.setEllipsize(android.text.TextUtils.TruncateAt.END);addView(message);
   masterButton=StudioUi.button(c,"Exporter le morceau · WAV 24 bits",true);masterButton.setOnClickListener(v->requestMaster());
-  LinearLayout armRow=StudioUi.row(c);armedLabel=StudioUi.label(c,"REC : nouvelle piste",12,StudioUi.ACC);armedLabel.setMaxLines(1);addView(armedLabel);Button fresh=StudioUi.button(c,"＋ Voix",false);armRow.addView(fresh);fresh.setOnClickListener(v->{if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}});Button undo=StudioUi.button(c,"Annuler reprise",false);armRow.addView(undo);undo.setOnClickListener(v->undoPunch());
+  LinearLayout armRow=StudioUi.row(c);armedLabel=StudioUi.label(c,"REC : nouvelle piste",12,StudioUi.ACC);armedLabel.setMaxLines(1);addView(armedLabel);removeView(message);removeView(armedLabel);LinearLayout info=StudioUi.row(c);info.setGravity(android.view.Gravity.CENTER_VERTICAL);info.setPadding(StudioUi.dp(c,6),0,StudioUi.dp(c,6),0);info.addView(message,new LayoutParams(0,-2,1));armedLabel.setTextSize(10);info.addView(armedLabel,new LayoutParams(-2,-2));addView(info,0,new LayoutParams(-1,-2));Button fresh=StudioUi.button(c,"＋ Voix",false);armRow.addView(fresh);fresh.setOnClickListener(v->{if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}});Button undo=StudioUi.button(c,"Annuler reprise",false);armRow.addView(undo);undo.setOnClickListener(v->undoPunch());
   takes=new Spinner(c);tools=new LinearLayout(c);tools.setOrientation(VERTICAL);addView(tools);tools.addView(StudioUi.label(c,"PRISE SÉLECTIONNÉE",11,StudioUi.ACC));tools.addView(takes);
   LinearLayout actions=StudioUi.row(c);tools.addView(actions);
   play=StudioUi.button(c,"Écouter",false);StudioUi.weighted(actions,play);
@@ -101,6 +101,10 @@ final class ProjectPanel extends LinearLayout {
  }
  private int laneSelection(){File w=selectedTake();if(w==null)return -1;int i=laneFiles.indexOf(w);return i>=0?i:laneFiles.indexOf(new File(w.getParentFile(),"wet.wav"));}
  private int level(File file){return levels.getOrDefault(file,host.getPreferences(Activity.MODE_PRIVATE).getInt("vol:"+file.getAbsolutePath(),new File(file.getParentFile(),"monitor-level").exists()?100:file.getName().equals("clean.wav")||file.getName().equals("automix.wav")?0:80));}
+ void attachMixer(LinearLayout destination){
+  if(mixer!=null&&mixer.getParent()!=null)((android.view.ViewGroup)mixer.getParent()).removeView(mixer);
+  mixer=new LinearLayout(host);mixer.setOrientation(VERTICAL);destination.addView(mixer,new LayoutParams(-1,-2));rebuildMixer();
+ }
  void showMixer(){
   if(mixer!=null&&mixer.getParent()!=null)((android.view.ViewGroup)mixer.getParent()).removeView(mixer);
   mixer=new LinearLayout(host);mixer.setOrientation(VERTICAL);int pad=StudioUi.dp(host,12);mixer.setPadding(pad,pad,pad,pad);rebuildMixer();
