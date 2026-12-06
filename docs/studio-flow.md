@@ -1,0 +1,2 @@
+# A9.7 Studio flow
+Project home and direct studio entry, automatic USB monitoring before record, microphone permission continuation, independent end-record and playback-stop controls, recording elapsed cursor. Existing WAV, Skatotune, FX and engineer tools remain. Playback of selected take may coexist with shared monitoring; exclusive audio route and actual device behavior require testing. No synchronized multitrack engine yet. Each waveform row remains a take variant.
