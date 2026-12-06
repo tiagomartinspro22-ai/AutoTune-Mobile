@@ -16,7 +16,8 @@ final class TakeTimeline extends View {
  private List<Clip> clips=Collections.emptyList();private int selected=-1;private float position=0,scroll=0,downX,downY,originScroll;private boolean drag,scrub,longPressed;
  private float beforeTouch;
  private int heldRow=-1;
- private final Runnable hold=()->{if(heldRow<0||drag||live!=null)return;longPressed=true;scrub=false;setPosition(beforeTouch);getParent().requestDisallowInterceptTouchEvent(true);performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);listener.context(heldRow);};
+ private final Runnable hold=this::onHold;
+ private void onHold(){if(heldRow<0||drag||live!=null||getParent()==null)return;longPressed=true;scrub=false;setPosition(beforeTouch);getParent().requestDisallowInterceptTouchEvent(true);performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);listener.context(heldRow);}
  private Clip live;
  private int liveRow=-1;
  boolean isScrubbing(){return scrub;}
