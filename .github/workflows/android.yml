@@ -53,6 +53,8 @@ jobs:
           java -cp /tmp/engtest com.autotunemobile.app.VocalEngineerTest
       - name: Test paired WAV recorder
         run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
+      - name: Test interrupted WAV recovery
+        run: javac -d /tmp/wavrecovery app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,WavRecovery}.java tests/WavRecoveryTest.java && java -cp /tmp/wavrecovery com.autotunemobile.app.WavRecoveryTest
       - name: Test safe recording publication
         run: javac -d /tmp/safecapture app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,PunchEdit,TrackEdit,EmptyTrack,SafeCapture}.java tests/SafeCaptureTest.java && java -cp /tmp/safecapture com.autotunemobile.app.SafeCaptureTest
       - name: Test non-destructive track edits
@@ -78,6 +80,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha11.2-Safe-Recording
+          name: AutoTune-Mobile-Alpha11.3-Recording-Recovery
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

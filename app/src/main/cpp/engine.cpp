@@ -163,6 +163,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecordStop(JNIEnv* env,jclass){std::lock_guard<std::mutex> lock(lifecycle);if(recorder.pending())lastTake=recorder.stop();return env->NewStringUTF(lastTake.c_str());}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecording(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);return recorder.pending()?JNI_TRUE:JNI_FALSE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecordFailed(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);return recorder.pending()&&recorder.failed()?JNI_TRUE:JNI_FALSE;}
 
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeAdvanced(JNIEnv*,jclass,jint q,jfloat f,jfloat tr,jfloat track){quality.store(std::clamp(int(q),0,2));formant.store(std::clamp(f,-3.f,3.f));transition.store(std::clamp(tr,-1.f,200.f));tracking.store(std::clamp(track,0.f,100.f));}
 

@@ -18,6 +18,7 @@ public class MonitorService extends Service {
  static native boolean nativeRecordStart(String path);
  static native String nativeRecordStop();
  static native boolean nativeRecording();
+ static native boolean nativeRecordFailed();
  static native boolean nativeIsActive();
  static boolean running=false, starting=false;
  static String status="Monitoring arrete";

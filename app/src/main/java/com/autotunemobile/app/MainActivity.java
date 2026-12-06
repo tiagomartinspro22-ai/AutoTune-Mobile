@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
   Button newVoice=StudioUi.button(this,"＋ Ajouter une piste vide",false);more.addView(newVoice);newVoice.setOnClickListener(v->{projectsPanel.addEmptyTrack();showPage(0);});
   Button undoTool=StudioUi.button(this,"Annuler la reprise",false);more.addView(undoTool);undoTool.setOnClickListener(v->projectsPanel.undoLastPunch());
   Button undoEdit=StudioUi.button(this,"Annuler la dernière édition",false);more.addView(undoEdit);undoEdit.setOnClickListener(v->projectsPanel.undoTrackEdit());
-  Button recover=StudioUi.button(this,"Récupérer les anciennes reprises",false);more.addView(recover);recover.setOnClickListener(v->projectsPanel.recoverHiddenTakes());
+  Button recover=StudioUi.button(this,"Récupérer les prises perdues",false);more.addView(recover);recover.setOnClickListener(v->projectsPanel.recoverHiddenTakes());
   Button exportSong=StudioUi.button(this,"Exporter le morceau",true);more.addView(exportSong);exportSong.setOnClickListener(v->projectsPanel.exportSong());
   LinearLayout l=pages[0];
   projectsPanel=new ProjectPanel(this);l.addView(projectsPanel,new LinearLayout.LayoutParams(-1,0,1));projectsPanel.moveToolsTo(pages[4]);projectsPanel.attachMixer(pages[8]);projectsPanel.moveStatusTo(more);
