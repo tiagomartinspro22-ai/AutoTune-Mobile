@@ -23,6 +23,7 @@ final class ProjectPanel extends LinearLayout {
  private int waveformRevision=0;
  private int pendingSeek=0;
  private long recStarted=0;
+ private int recordOffset=0;
  private File activeTake;
  private String displayedProject="";
  private final java.util.Map<File,TakeTimeline.Clip> waveCache=new HashMap<>();
@@ -43,7 +44,7 @@ final class ProjectPanel extends LinearLayout {
  ProjectPanel(Activity c){
   super(c);host=c;session=new SessionPlayback(c);root=new File(c.getFilesDir(),"projects");root.mkdirs();
   setOrientation(VERTICAL);
-  timeline=new TakeTimeline(c,new TakeTimeline.Listener(){public void select(int row){if(!MonitorService.nativeRecording()&&row>=0&&row<laneFiles.size()){int ix=wavs.indexOf(laneFiles.get(row));if(ix>=0){takes.setSelection(ix);timeline.setSelection(row);}}}public void seek(float seconds){if(MonitorService.nativeRecording()||preparingRecord)return;session.stop();sessionPlaying=false;pendingSeek=(int)(seconds*1000);if(player!=null)try{player.seekTo(Math.min(pendingSeek,player.getDuration()));}catch(IllegalStateException ignored){}timeline.setPosition(seconds);}});
+  timeline=new TakeTimeline(c,new TakeTimeline.Listener(){public void select(int row){if(!MonitorService.nativeRecording()&&row>=0&&row<laneFiles.size()){int ix=wavs.indexOf(laneFiles.get(row));if(ix>=0){takes.setSelection(ix);timeline.setSelection(row);}}}public void seek(float seconds){if(MonitorService.nativeRecording()||preparingRecord)return;boolean resume=sessionPlaying;session.stop();sessionPlaying=false;pendingSeek=ClipOffset.clamp(Math.round(seconds*1000));if(player!=null)try{player.seekTo(Math.min(pendingSeek,player.getDuration()));}catch(IllegalStateException ignored){}timeline.setPosition(seconds);if(resume)playSession();}});
   addView(timeline,new LayoutParams(-1,-2));StudioUi.gap(this,10);
   name=new EditText(c);name.setSingleLine(true);name.setHint("Nom du projet");
   newProject=StudioUi.button(c,"+ Nouveau projet",false);
@@ -85,7 +86,7 @@ final class ProjectPanel extends LinearLayout {
     try{VocalEngineer.Format fmt=VocalEngineer.format(file);seconds=fmt.frames()/(float)fmt.rate;peaks=new float[512];try(RandomAccessFile r=new RandomAccessFile(file,"r")){
      for(int k=0;k<peaks.length;k++){long center=(long)(fmt.frames()*(k+.5)/peaks.length);long first=Math.max(0,center-64);r.seek(fmt.offset+first*fmt.align);int count=(int)Math.min(128,fmt.frames()-first);float max=0;for(int i=0;i<count*fmt.ch;i++){int v=0;for(int b=0;b<fmt.bits/8;b++){int x=r.read();if(x<0)throw new EOFException();v|=x<<(8*b);}if(fmt.bits<32)v=(v<<(32-fmt.bits))>>(32-fmt.bits);max=Math.max(max,(float)Math.abs(v/Math.scalb(1.0,fmt.bits-1)));}peaks[k]=max;}
     }}catch(Exception ignored){if(file.getName().equals("instrumental.audio")){android.media.MediaMetadataRetriever mm=new android.media.MediaMetadataRetriever();try{mm.setDataSource(file.getAbsolutePath());String ms=mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);if(ms!=null)seconds=Long.parseLong(ms)/1000f;}catch(Exception ex){}finally{try{mm.release();}catch(Exception ex){}}}}
-    String label=n.equals("instrumental.audio")?"Instrumentale":n.equals("raw")?"Voix brute":n.equals("wet")?"Voix traitée":n.equals("clean")?"Nettoyée":n.equals("automix")?"AutoMix":"Audio importé";clips.add(new TakeTimeline.Clip(label,seconds,peaks));
+    String label=n.equals("instrumental.audio")?"Instrumentale":n.equals("raw")?"Voix brute":n.equals("wet")?"Voix traitée":n.equals("clean")?"Nettoyée":n.equals("automix")?"AutoMix":"Audio importé";clips.add(new TakeTimeline.Clip(label,seconds,peaks,ClipOffset.read(file.getParentFile())/1000f));
    }
    host.runOnUiThread(()->{if(!host.isDestroyed()&&rev==waveformRevision){for(int i=0;i<files.size();i++)waveCache.put(files.get(i),clips.get(i));timeline.setClips(clips,laneSelection());}});
   });
@@ -109,17 +110,17 @@ final class ProjectPanel extends LinearLayout {
  private List<File> playbackFiles(){ArrayList<File> files=new ArrayList<>(laneFiles);for(File file:files)levels.put(file,level(file));return files;}
  private void prepareRecording(){
   if(!canRecord()||!MonitorService.running)return;
-  releasePlayer();session.stop();sessionPlaying=false;preparingRecord=true;pendingSeek=0;message.setText("Préparation des pistes…");
-  session.prepare(playbackFiles(),levels,0,new SessionPlayback.Events(){
-   public void ready(){preparingRecord=false;if(!MonitorService.running||MonitorService.virtualMode){session.stop();message.setText("Monitoring indisponible");return;}File project=selectedProject();if(project==null){session.stop();return;}File take=new File(project,"prise_"+java.util.UUID.randomUUID());if(!take.mkdir()||!MonitorService.nativeRecordStart(take.getAbsolutePath())){session.stop();message.setText("Impossible de démarrer la prise");return;}activeTake=take;recStarted=android.os.SystemClock.elapsedRealtime();timeline.beginLive("Nouvelle voix");if(!session.start()){MonitorService.nativeRecordStop();}else message.setText("● REC · lecture des pistes + voix brute/traitée");update();}
+  releasePlayer();session.stop();sessionPlaying=false;preparingRecord=true;recordOffset=pendingSeek;message.setText("Préparation des pistes…");
+  session.prepare(playbackFiles(),levels,recordOffset,new SessionPlayback.Events(){
+   public void ready(){preparingRecord=false;if(!MonitorService.running||MonitorService.virtualMode){session.stop();message.setText("Monitoring indisponible");return;}File project=selectedProject();if(project==null){session.stop();return;}File take=new File(project,"prise_"+java.util.UUID.randomUUID());if(!take.mkdir()){session.stop();message.setText("Dossier de prise indisponible");return;}try{ClipOffset.write(take,recordOffset);}catch(IOException ex){session.stop();message.setText(ex.getMessage());return;}if(!MonitorService.nativeRecordStart(take.getAbsolutePath())){session.stop();message.setText("Impossible de démarrer la prise");return;}activeTake=take;recStarted=android.os.SystemClock.elapsedRealtime();timeline.beginLive("Nouvelle voix",recordOffset/1000f);if(!session.start()){MonitorService.nativeRecordStop();}else message.setText("● REC · lecture des pistes + voix brute/traitée");update();}
    public void error(String msg){preparingRecord=false;if(MonitorService.nativeRecording())MonitorService.nativeRecordStop();message.setText("Lecture / REC : "+msg);update();}
    public void ended(){/* Continue recording if the accompaniment ends. */}
   });update();
  }
  private void playSession(){
-  if(MonitorService.nativeRecording()||preparingRecord)return;if(session.active()){session.stop();sessionPlaying=false;return;}
+  if(MonitorService.nativeRecording()||preparingRecord)return;if(session.active()){stopPlayback();return;}
   List<File> files=playbackFiles();if(files.isEmpty())return;
-  session.prepare(files,levels,pendingSeek,new SessionPlayback.Events(){public void ready(){sessionPlaying=session.start()&&session.active();}public void error(String msg){sessionPlaying=false;message.setText(msg);}public void ended(){sessionPlaying=false;}}); 
+  session.prepare(files,levels,pendingSeek,new SessionPlayback.Events(){public void ready(){sessionPlaying=session.start()&&session.active();}public void error(String msg){sessionPlaying=false;message.setText(msg);}public void ended(){sessionPlaying=false;pendingSeek=ClipOffset.clamp(Math.round(timeline.cursor()*1000));}}); 
  }
  void instrumentalShortcut(){if(!hasProject()||!canRecord())return;instrumentalProject=selectedProject();host.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),INSTRUMENTAL);}
  void instrumentalResult(int result,Intent data){
@@ -137,16 +138,17 @@ final class ProjectPanel extends LinearLayout {
  void moveToolsTo(LinearLayout destination){removeView(tools);destination.addView(tools);}
  void playShortcut(){if(play.isEnabled())play.performClick();else message.setText("Sélectionne une prise et termine l’enregistrement.");}
  void importShortcut(){if(importWav.isEnabled())importWav.performClick();else message.setText("Crée un projet avant d’importer.");}
- void rewindShortcut(){session.stop();sessionPlaying=false;pendingSeek=0;if(player!=null)try{player.seekTo(0);}catch(IllegalStateException ignored){}timeline.setPosition(0);}
+ void rewindShortcut(){session.stop();sessionPlaying=false;pendingSeek=0;if(player!=null)try{player.seekTo(0);}catch(IllegalStateException ignored){}timeline.followPosition(0);}
  boolean hasProject(){return selectedProject()!=null;}
  boolean canRecord(){return hasProject()&&!importing&&!rendering&&!preparingRecord&&!MonitorService.nativeRecording();}
  String projectId(){File p=selectedProject();return p==null?"":p.getName();}
  java.util.List<String> projectIds(){ArrayList<String> ids=new ArrayList<>();File[] fs=root.listFiles(File::isDirectory);if(fs!=null){Arrays.sort(fs,Comparator.comparingLong(File::lastModified).reversed());for(File f:fs)ids.add(f.getName());}return ids;}
- boolean createProject(String name){String n=name.trim().replaceAll("[^\\p{L}\\p{N} _-]","_");if(n.isEmpty())n="Sans titre";if(n.length()>80)n=n.substring(0,80);File p=new File(root,n+"_"+System.currentTimeMillis());if(!p.mkdir())return false;stopPlayback();refresh(p);return true;}
- boolean openProject(String id){if(!projectIds().contains(id))return false;releasePlayer();pendingSeek=0;refresh(new File(root,id));return true;}
- void stopPlayback(){session.stop();sessionPlaying=false;preparingRecord=false;releasePlayer();pendingSeek=0;timeline.setPosition(0);}
+ boolean createProject(String name){String n=name.trim().replaceAll("[^\\p{L}\\p{N} _-]","_");if(n.isEmpty())n="Sans titre";if(n.length()>80)n=n.substring(0,80);File p=new File(root,n+"_"+System.currentTimeMillis());if(!p.mkdir())return false;resetTransport();refresh(p);return true;}
+ boolean openProject(String id){if(!projectIds().contains(id))return false;resetTransport();refresh(new File(root,id));return true;}
+ void stopPlayback(){if(sessionPlaying&&session.active())pendingSeek=ClipOffset.clamp(session.position());session.stop();sessionPlaying=false;preparingRecord=false;releasePlayer();timeline.setPosition(pendingSeek/1000f);}
+ void resetTransport(){stopPlayback();pendingSeek=0;timeline.followPosition(0);}
  void recordShortcut(){if(preparingRecord){stopPlayback();return;}if(MonitorService.nativeRecording()){stop.performClick();return;}if(selectedProject()==null){name.requestFocus();message.setText("Crée d’abord un projet pour enregistrer.");return;}if(record.isEnabled())record.performClick();}
- void update(){boolean rec=MonitorService.nativeRecording();if(wasRecording&&!rec){session.stop();sessionPlaying=false;String result=MonitorService.nativeRecordStop();timeline.endLive();refreshTakes();activeTake=null;recStarted=0;if(!result.isEmpty())message.setText(result);}wasRecording=rec;if(rec&&recStarted>0){float seconds=(android.os.SystemClock.elapsedRealtime()-recStarted)/1000f;float[] meter=MonitorService.nativeMeter();timeline.updateLive(seconds,meter!=null&&meter.length>4?meter[4]:0);}else timeline.setSelection(laneSelection());if(player!=null)try{timeline.setPosition(player.getCurrentPosition()/1000f);}catch(IllegalStateException ignored){}if(sessionPlaying&&session.active())timeline.setPosition(session.position()/1000f);boolean idle=!rec&&!importing&&!rendering&&!preparingRecord;cleanVoice.setEnabled(idle&&selectedTake()!=null);autoVocal.setEnabled(idle&&selectedTake()!=null);importWav.setEnabled(idle&&selectedProject()!=null);record.setEnabled(MonitorService.running&&idle&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!preparingRecord&&!laneFiles.isEmpty());export.setEnabled(!rec&&selectedTake()!=null&&!selectedTake().getName().equals("instrumental.audio"));if(rec&&player!=null)releasePlayer();}
+ void update(){boolean rec=MonitorService.nativeRecording();if(wasRecording&&!rec){pendingSeek=ClipOffset.clamp(Math.round(timeline.cursor()*1000));session.stop();sessionPlaying=false;String result=MonitorService.nativeRecordStop();timeline.endLive();refreshTakes();activeTake=null;recStarted=0;if(!result.isEmpty())message.setText(result);}wasRecording=rec;if(rec&&recStarted>0){float seconds=(android.os.SystemClock.elapsedRealtime()-recStarted)/1000f;float[] meter=MonitorService.nativeMeter();timeline.updateLive(seconds,meter!=null&&meter.length>4?meter[4]:0);}else timeline.setSelection(laneSelection());if(player!=null)try{timeline.setPosition(player.getCurrentPosition()/1000f);}catch(IllegalStateException ignored){}if(sessionPlaying&&session.active()){pendingSeek=ClipOffset.clamp(session.position());timeline.followPosition(pendingSeek/1000f);}boolean idle=!rec&&!importing&&!rendering&&!preparingRecord;cleanVoice.setEnabled(idle&&selectedTake()!=null);autoVocal.setEnabled(idle&&selectedTake()!=null);importWav.setEnabled(idle&&selectedProject()!=null);record.setEnabled(MonitorService.running&&idle&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!preparingRecord&&!laneFiles.isEmpty());export.setEnabled(!rec&&selectedTake()!=null&&!selectedTake().getName().equals("instrumental.audio"));if(rec&&player!=null)releasePlayer();}
  void result(int result,Intent data){if(result!=Activity.RESULT_OK||data==null||data.getData()==null||exporting==null)return;File src=exporting;Uri uri=data.getData();io.execute(()->{try(InputStream in=new FileInputStream(src);OutputStream out=host.getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Destination");byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1)out.write(b,0,n);host.runOnUiThread(()->message.setText("WAV exporté"));}catch(Exception ex){host.runOnUiThread(()->message.setText("Export impossible : "+ex.getMessage()));}});}
  void importResult(int result,Intent data){
   if(result!=Activity.RESULT_OK||data==null||data.getData()==null||importProject==null||importing||MonitorService.nativeRecording())return;
@@ -167,7 +169,7 @@ final class ProjectPanel extends LinearLayout {
    rendering=true;releasePlayer();message.setText("Traitement local…");update();
    io.execute(()->{
     File dir=new File(project,"rendu_"+UUID.randomUUID());File tmp=new File(dir,"render.tmp"),dst=new File(dir,mode==VocalEngineer.CLEAN?"clean.wav":"automix.wav");String result;
-    try{if(!dir.mkdir())throw new IOException("Dossier");VocalEngineer.Report r=VocalEngineer.render(src,tmp,mode);if(!tmp.renameTo(dst))throw new IOException("Finalisation");result="Rendu sauvegardé · "+r.summary();}
+    try{if(!dir.mkdir())throw new IOException("Dossier");VocalEngineer.Report r=VocalEngineer.render(src,tmp,mode);if(!tmp.renameTo(dst))throw new IOException("Finalisation");ClipOffset.write(dir,ClipOffset.read(src.getParentFile()));result="Rendu sauvegardé · "+r.summary();}
     catch(Exception e){tmp.delete();dst.delete();dir.delete();result="Traitement impossible : "+e.getMessage();}
     final String status=result;host.runOnUiThread(()->{rendering=false;if(host.isDestroyed())return;refreshTakes();if(wavs.contains(dst))takes.setSelection(wavs.indexOf(dst));message.setText(status);update();});
    });

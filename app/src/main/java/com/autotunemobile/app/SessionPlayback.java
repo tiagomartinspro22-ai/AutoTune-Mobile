@@ -8,6 +8,8 @@ import java.util.*;
 final class SessionPlayback {
  interface Events {void ready();void error(String message);void ended();}
  private final Context context;
+ private final Handler handler=new Handler(Looper.getMainLooper());
+ private final HashMap<File,Integer> offsets=new HashMap<>();
  private final LinkedHashMap<File,MediaPlayer> players=new LinkedHashMap<>();
  private final HashSet<MediaPlayer> prepared=new HashSet<>(),finished=new HashSet<>();
  private Events events;
@@ -29,9 +31,9 @@ final class SessionPlayback {
     MediaPlayer p=new MediaPlayer();players.put(file,p);
     p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
     if(preferred!=null)p.setPreferredDevice(preferred);
-    p.setDataSource(file.getAbsolutePath());float v=levels.getOrDefault(file,80)/100f;p.setVolume(v,v);
+    offsets.put(file,ClipOffset.read(file.getParentFile()));p.setDataSource(file.getAbsolutePath());float v=levels.getOrDefault(file,80)/100f;p.setVolume(v,v);
     p.setOnErrorListener((mp,what,extra)->{if(token==generation)fail("Lecture piste : "+file.getName()+" ("+what+")");return true;});
-    p.setOnPreparedListener(mp->{if(token!=generation)return;try{if(position>0&&position<mp.getDuration()){mp.setOnSeekCompleteListener(q->markReady(q,token));mp.seekTo(position);}else markReady(mp,token);}catch(Exception ex){fail(ex.getMessage());}});
+    p.setOnPreparedListener(mp->{if(token!=generation)return;try{int local=ClipOffset.localSeek(position,offsets.getOrDefault(file,0));if(local>0&&local<mp.getDuration()){mp.setOnSeekCompleteListener(q->markReady(q,token));mp.seekTo(local,MediaPlayer.SEEK_CLOSEST);}else markReady(mp,token);}catch(Exception ex){fail(ex.getMessage());}});
     p.setOnCompletionListener(mp->{if(token!=generation)return;finished.add(mp);if(finished.size()==players.size()){running=false;Events old=events;stop();if(old!=null)old.ended();}});
    }
    for(MediaPlayer p:players.values())p.prepareAsync();
@@ -41,10 +43,10 @@ final class SessionPlayback {
  private void markReady(MediaPlayer p,int token){if(token!=generation||!loading)return;prepared.add(p);if(prepared.size()==players.size()){loading=false;events.ready();}}
  boolean start(){
   if(players.isEmpty())return true;
-  try{running=true;started=SystemClock.elapsedRealtime();for(MediaPlayer p:players.values()){if(position>=p.getDuration()){finished.add(p);continue;}p.start();}if(finished.size()==players.size()){Events old=events;stop();if(old!=null)old.ended();}return true;}catch(Exception ex){fail(ex.getMessage());return false;}
+  try{running=true;started=SystemClock.elapsedRealtime();int token=generation;for(Map.Entry<File,MediaPlayer> entry:players.entrySet()){MediaPlayer p=entry.getValue();int offset=offsets.getOrDefault(entry.getKey(),0);if(ClipOffset.expired(position,offset,p.getDuration())){finished.add(p);continue;}int delay=ClipOffset.delay(position,offset);if(delay==0)p.start();else handler.postDelayed(()->{if(token==generation&&running){try{p.start();}catch(Exception ex){fail(ex.getMessage());}}},delay);}if(finished.size()==players.size()){Events old=events;stop();if(old!=null)old.ended();}return true;}catch(Exception ex){fail(ex.getMessage());return false;}
  }
  int position(){return running?position+(int)(SystemClock.elapsedRealtime()-started):position;}
  void volume(File file,int percent){MediaPlayer p=players.get(file);if(p!=null)try{float v=percent/100f;p.setVolume(v,v);}catch(IllegalStateException ignored){}}
  private void fail(String msg){Events e=events;stop();if(e!=null)e.error(msg==null?"Erreur de lecture":msg);}
- void stop(){generation++;loading=running=false;for(MediaPlayer p:players.values())try{p.release();}catch(Exception ignored){}players.clear();prepared.clear();finished.clear();events=null;}
+ void stop(){generation++;handler.removeCallbacksAndMessages(null);loading=running=false;for(MediaPlayer p:players.values())try{p.release();}catch(Exception ignored){}players.clear();offsets.clear();prepared.clear();finished.clear();events=null;}
 }
