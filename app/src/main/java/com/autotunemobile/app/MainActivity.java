@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);header.addView(top);
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   TextView brand=StudioUi.label(this,"AUTOTUNE",24,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);identity.addView(brand);
-  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  09.4",10,StudioUi.ACC));
+  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  09.5",10,StudioUi.ACC));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);liveBadge.setBackground(StudioUi.bg(this,0xff252638,0,12));int bp=StudioUi.dp(this,8);liveBadge.setPadding(bp,bp,bp,bp);top.addView(liveBadge);
   StudioUi.gap(header,6);
   LinearLayout transport=StudioUi.row(this);header.addView(transport);

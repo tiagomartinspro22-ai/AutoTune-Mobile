@@ -44,6 +44,10 @@ jobs:
         run: |
           python3 -m unittest discover -s plugin -p 'test_*.py'
           python3 -m py_compile plugin/server.py
+      - name: Test offline vocal engineering
+        run: |
+          javac -d /tmp/engtest app/src/main/java/com/autotunemobile/app/WavImport.java app/src/main/java/com/autotunemobile/app/VocalEngineer.java tests/VocalEngineerTest.java
+          java -cp /tmp/engtest com.autotunemobile.app.VocalEngineerTest
       - name: Test paired WAV recorder
         run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
       - name: Build pinned Skatotune DSP and test C ABI
@@ -51,6 +55,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha9.4-Assistant
+          name: AutoTune-Mobile-Alpha9.5-Engineer
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

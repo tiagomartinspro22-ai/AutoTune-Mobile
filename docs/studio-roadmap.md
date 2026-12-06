@@ -19,3 +19,6 @@ Four navigable native workspaces, compact persistent monitoring/record/stop tran
 
 ## ChatGPT assistant bridge
 A9.4: manual JSON export/import of live vocal controls, validation and confirmation, one-step in-session undo; local MCP proposal tools. No connected remote phone control yet. Native AutoMix/Voice Cleaner and multitrack remain future milestones. See plugin/README.md.
+
+## A9.5 local sound engineer
+Single-take WAV Voice Cleaner (75 Hz high-pass, conservative downward expansion based on 10th percentile window RMS) and AutoMix vocal (also linked compression and bounded peak gain). Deterministic local DSP, not AI denoising, not multi-track automatic mix or full mastering. Separate 24-bit rendered take, original never overwritten; no API/network. ChatGPT proposals still manual files on Plus. Test checks real PCM render, original preservation and overwrite refusal. Device and perceptual validation pending.
