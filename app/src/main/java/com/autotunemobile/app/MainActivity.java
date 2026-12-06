@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
   Button back=StudioUi.button(this,"‹",false);back.setContentDescription("Retour aux projets");top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,44),StudioUi.dp(this,44)));back.setOnClickListener(v->showHome());
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(StudioUi.dp(this,8),0,0,0);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   pageTitle=StudioUi.label(this,"Studio",16,StudioUi.FG);pageTitle.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);pageTitle.setSingleLine(true);pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(pageTitle);
-  identity.addView(StudioUi.label(this,"AUTOTUNE · 10.9",10,StudioUi.MUTED));
+  identity.addView(StudioUi.label(this,"AUTOTUNE · 11.0",10,StudioUi.MUTED));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);top.addView(liveBadge);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);
   FrameLayout content=new FrameLayout(this);studioContent=content;content.setClipChildren(true);shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
@@ -196,6 +196,7 @@ public class MainActivity extends Activity {
   Button pro=StudioUi.button(this,"FX Pro",false);more.addView(pro);pro.setOnClickListener(v->showPage(6));
   Button newVoice=StudioUi.button(this,"＋ Ajouter une piste vide",false);more.addView(newVoice);newVoice.setOnClickListener(v->{projectsPanel.addEmptyTrack();showPage(0);});
   Button undoTool=StudioUi.button(this,"Annuler la reprise",false);more.addView(undoTool);undoTool.setOnClickListener(v->projectsPanel.undoLastPunch());
+  Button undoEdit=StudioUi.button(this,"Annuler la dernière édition",false);more.addView(undoEdit);undoEdit.setOnClickListener(v->projectsPanel.undoTrackEdit());
   Button exportSong=StudioUi.button(this,"Exporter le morceau",true);more.addView(exportSong);exportSong.setOnClickListener(v->projectsPanel.exportSong());
   LinearLayout l=pages[0];
   projectsPanel=new ProjectPanel(this);l.addView(projectsPanel,new LinearLayout.LayoutParams(-1,0,1));projectsPanel.moveToolsTo(pages[4]);projectsPanel.attachMixer(pages[8]);

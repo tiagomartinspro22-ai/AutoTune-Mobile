@@ -11,9 +11,12 @@ final class TakeTimeline extends View {
   Clip(String n,float s,float[] p){this(n,s,p,0);}
   Clip(String n,float s,float[] p,float o){name=n;seconds=s;peaks=p;offset=o;}
  }
- interface Listener{void select(int row);void seek(float seconds);void addTrack();}
+ interface Listener{void select(int row);void seek(float seconds);void addTrack();void context(int row);}
  private final Paint p=new Paint(3);private final Listener listener;
- private List<Clip> clips=Collections.emptyList();private int selected=-1;private float position=0,scroll=0,downX,downY,originScroll;private boolean drag,scrub;
+ private List<Clip> clips=Collections.emptyList();private int selected=-1;private float position=0,scroll=0,downX,downY,originScroll;private boolean drag,scrub,longPressed;
+ private float beforeTouch;
+ private int heldRow=-1;
+ private final Runnable hold=()->{if(heldRow<0||drag||live!=null)return;longPressed=true;scrub=false;setPosition(beforeTouch);getParent().requestDisallowInterceptTouchEvent(true);performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);listener.context(heldRow);};
  private Clip live;
  private int liveRow=-1;
  boolean isScrubbing(){return scrub;}
@@ -64,18 +67,20 @@ final class TakeTimeline extends View {
  @Override public boolean onTouchEvent(MotionEvent e){
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:
-    downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;
+    removeCallbacks(hold);downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;longPressed=false;beforeTouch=position;heldRow=downY>=d(42)?(int)((downY-d(42))/d(86)):-1;if(live==null&&heldRow>=0&&heldRow<clips.size())postDelayed(hold,ViewConfiguration.getLongPressTimeout());else heldRow=-1;
     scrub=live==null&&downY<d(42+clips.size()*86)&&downX>=labelWidth()&&(downY<=d(42)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
     if(scrub){getParent().requestDisallowInterceptTouchEvent(true);if(downY>d(42)){int row=(int)((downY-d(42))/d(86));if(row>=0&&row<clips.size())listener.select(row);}setPosition(atX(downX));}return true;
    case MotionEvent.ACTION_MOVE:
+    if(longPressed)return true;if(Math.abs(e.getX()-downX)>d(8)||Math.abs(e.getY()-downY)>d(8))removeCallbacks(hold);
     if(scrub){float x=e.getX();if(x>getWidth()-d(18))scroll=Math.min(ClipOffset.MAX/1000f-secondsVisible(),scroll+.2f);else if(x<labelWidth()+d(18))scroll=Math.max(0,scroll-.2f);setPosition(atX(x));invalidate();return true;}
     if(downX>=labelWidth()&&Math.abs(e.getX()-downX)>d(10)){drag=true;getParent().requestDisallowInterceptTouchEvent(true);scroll=Math.max(0,Math.min(Math.max(0,duration()-secondsVisible()),originScroll+(downX-e.getX())/pxPerSecond()));invalidate();}return true;
    case MotionEvent.ACTION_UP:
-    getParent().requestDisallowInterceptTouchEvent(false);
+    removeCallbacks(hold);getParent().requestDisallowInterceptTouchEvent(false);if(longPressed){longPressed=false;scrub=false;return true;}
     if(scrub){scrub=false;setPosition(atX(e.getX()));listener.seek(position);performClick();return true;}
     if(!drag&&Math.abs(e.getY()-downY)<d(16)&&live==null){float addY=d(42+clips.size()*86);if(downY>=addY&&downY<addY+d(46)&&e.getY()>=addY&&e.getY()<addY+d(46)){listener.addTrack();performClick();return true;}int row=(int)((e.getY()-d(42))/d(86));if(e.getY()>=d(42)&&row>=0&&row<clips.size())listener.select(row);if(e.getX()>=labelWidth())listener.seek(atX(e.getX()));performClick();}return true;
-   case MotionEvent.ACTION_CANCEL:scrub=false;getParent().requestDisallowInterceptTouchEvent(false);return true;
+   case MotionEvent.ACTION_CANCEL:removeCallbacks(hold);longPressed=false;scrub=false;getParent().requestDisallowInterceptTouchEvent(false);return true;
   }return super.onTouchEvent(e);
  }
+ @Override protected void onDetachedFromWindow(){removeCallbacks(hold);super.onDetachedFromWindow();}
  @Override public boolean performClick(){super.performClick();return true;}
 }

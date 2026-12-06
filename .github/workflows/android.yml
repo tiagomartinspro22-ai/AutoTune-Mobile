@@ -53,6 +53,8 @@ jobs:
           java -cp /tmp/engtest com.autotunemobile.app.VocalEngineerTest
       - name: Test paired WAV recorder
         run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
+      - name: Test non-destructive track edits
+        run: javac -d /tmp/trackedit app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,PunchEdit,TrackEdit}.java tests/TrackEditTest.java && java -cp /tmp/trackedit com.autotunemobile.app.TrackEditTest
       - name: Test persistent empty lanes
         run: javac -d /tmp/emptytrack app/src/main/java/com/autotunemobile/app/EmptyTrack.java tests/EmptyTrackTest.java && java -cp /tmp/emptytrack com.autotunemobile.app.EmptyTrackTest
       - name: Test complete Perfect Voice collection
@@ -74,6 +76,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha10.9-Empty-Tracks
+          name: AutoTune-Mobile-Alpha11.0-Track-Edit
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

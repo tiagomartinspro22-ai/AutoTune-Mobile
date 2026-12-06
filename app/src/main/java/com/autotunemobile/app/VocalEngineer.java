@@ -6,7 +6,7 @@ import java.util.*;
  * Two-pass peak normalization, 24-bit PCM output. Never modifies the input.
  */
 final class VocalEngineer {
- static final int CLEAN=0,MIX=1;
+ static final int CLEAN=0,MIX=1,COMP=2;
  static final class Format {
   int rate,ch,bits,align;long offset,bytes;
   long frames(){return bytes/align;}
@@ -51,10 +51,10 @@ final class VocalEngineer {
   return new Report(peak,Math.sqrt(sum/Math.max(1,cnt)),Math.pow(10,(bin-100)/20.0),a.frames());
  }
  static final class Chain {
-  final double hp,attack,release,gAttack,gRelease,threshold;final boolean mix;
+  final double hp,attack,release,gAttack,gRelease,threshold;final boolean mix,compressOnly;
   final double[] prevX,prevY;double env=0,gain=1;
   Chain(Format a,Report r,int mode){
-   mix=mode==MIX;hp=Math.exp(-2*Math.PI*75/a.rate);
+   mix=mode==MIX||mode==COMP;compressOnly=mode==COMP;hp=Math.exp(-2*Math.PI*75/a.rate);
    attack=1-Math.exp(-1.0/(a.rate*.008));release=1-Math.exp(-1.0/(a.rate*.12));
    gAttack=1-Math.exp(-1.0/(a.rate*.005));gRelease=1-Math.exp(-1.0/(a.rate*.16));
    // Conservative threshold cap avoids suppressing soft syllables in noisy/continuous vocals.
@@ -63,12 +63,12 @@ final class VocalEngineer {
   }
   void process(double[] x){
    double level=0;
-   for(int c=0;c<x.length;c++){double v=hp*(prevY[c]+x[c]-prevX[c]);prevX[c]=x[c];prevY[c]=v;x[c]=v;level=Math.max(level,Math.abs(v));}
+   for(int c=0;c<x.length;c++){double v=compressOnly?x[c]:hp*(prevY[c]+x[c]-prevX[c]);prevX[c]=x[c];prevY[c]=v;x[c]=v;level=Math.max(level,Math.abs(v));}
    env+=(level-env)*(level>env?attack:release);
    double desired=clamp(Math.sqrt(env/threshold),.32,1);
    gain+=(desired-gain)*(desired>gain?gAttack:gRelease);
    double comp=mix?Math.pow(10,-Math.max(0,db(env)+18)*.58/20):1;
-   for(int c=0;c<x.length;c++)x[c]*=gain*comp;
+   for(int c=0;c<x.length;c++)x[c]*=(compressOnly?1:gain)*comp;
   }
  }
  static void le(OutputStream o,long v,int n)throws IOException{for(int i=0;i<n;i++)o.write((int)(v>>(i*8))&255);}
@@ -81,7 +81,7 @@ final class VocalEngineer {
   }}return peak;
  }
  static Report render(File src,File dst,int mode)throws IOException{
-  if(mode!=CLEAN&&mode!=MIX)throw new IOException("Mode inconnu");
+  if(mode!=CLEAN&&mode!=MIX&&mode!=COMP)throw new IOException("Mode inconnu");
   if(src.getCanonicalFile().equals(dst.getCanonicalFile())||dst.exists())throw new IOException("Destination existante");
   Format a=format(src);Report r=analyze(src,a);double peak=pass(src,a,r,mode,null,1);
   // Clean maintains input level; mix targets -1.5 dBFS, capped at +12 dB gain.
