@@ -50,16 +50,16 @@ final class ProjectPanel extends LinearLayout {
   super(c);host=c;session=new SessionPlayback(c);root=new File(c.getFilesDir(),"projects");root.mkdirs();
   setOrientation(VERTICAL);
   timeline=new TakeTimeline(c,new TakeTimeline.Listener(){public void select(int row){if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering&&row>=0&&row<laneFiles.size()){int ix=wavs.indexOf(laneFiles.get(row));if(ix>=0){takes.setSelection(ix);timeline.setSelection(row);File file=laneFiles.get(row);armedTrack=PunchEdit.canPunch(file)?file:null;updateArmed();}}}public void seek(float seconds){if(MonitorService.nativeRecording()||preparingRecord)return;boolean resume=sessionPlaying;session.stop();sessionPlaying=false;pendingSeek=ClipOffset.clamp(Math.round(seconds*1000));if(player!=null)try{player.seekTo(Math.min(pendingSeek,player.getDuration()));}catch(IllegalStateException ignored){}timeline.setPosition(seconds);if(resume)playSession();}});
-  addView(timeline,new LayoutParams(-1,-2));StudioUi.gap(this,10);
+  addView(timeline,new LayoutParams(-1,-2));
   name=new EditText(c);name.setSingleLine(true);name.setHint("Nom du projet");
   newProject=StudioUi.button(c,"+ Nouveau projet",false);
   projects=new Spinner(c);
   LinearLayout transport=StudioUi.row(c);
   record=StudioUi.button(c,"● Enregistrer",true);StudioUi.weighted(transport,record);
   stop=StudioUi.button(c,"■ Fin de prise",false);StudioUi.weighted(transport,stop);
-  message=StudioUi.label(c,"Démarre le monitoring USB avant une prise.",12,StudioUi.MUTED);addView(message);
-  masterButton=StudioUi.button(c,"Exporter le morceau · WAV 24 bits",true);addView(masterButton);masterButton.setOnClickListener(v->requestMaster());
-  LinearLayout armRow=StudioUi.row(c);addView(armRow);armedLabel=StudioUi.label(c,"REC : nouvelle piste",12,StudioUi.ACC);StudioUi.weighted(armRow,armedLabel);Button fresh=StudioUi.button(c,"＋ Voix",false);armRow.addView(fresh);fresh.setOnClickListener(v->{if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}});Button undo=StudioUi.button(c,"Annuler reprise",false);armRow.addView(undo);undo.setOnClickListener(v->undoPunch());
+  message=StudioUi.label(c,"Démarre le monitoring USB avant une prise.",12,StudioUi.MUTED);message.setTextSize(11);message.setMaxLines(1);message.setEllipsize(android.text.TextUtils.TruncateAt.END);addView(message);
+  masterButton=StudioUi.button(c,"Exporter le morceau · WAV 24 bits",true);masterButton.setOnClickListener(v->requestMaster());
+  LinearLayout armRow=StudioUi.row(c);armedLabel=StudioUi.label(c,"REC : nouvelle piste",12,StudioUi.ACC);armedLabel.setMaxLines(1);addView(armedLabel);Button fresh=StudioUi.button(c,"＋ Voix",false);armRow.addView(fresh);fresh.setOnClickListener(v->{if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}});Button undo=StudioUi.button(c,"Annuler reprise",false);armRow.addView(undo);undo.setOnClickListener(v->undoPunch());
   takes=new Spinner(c);tools=new LinearLayout(c);tools.setOrientation(VERTICAL);addView(tools);tools.addView(StudioUi.label(c,"PRISE SÉLECTIONNÉE",11,StudioUi.ACC));tools.addView(takes);
   LinearLayout actions=StudioUi.row(c);tools.addView(actions);
   play=StudioUi.button(c,"Écouter",false);StudioUi.weighted(actions,play);
@@ -117,6 +117,9 @@ final class ProjectPanel extends LinearLayout {
  }
  private List<File> playbackFiles(){ArrayList<File> files=new ArrayList<>(laneFiles);for(File file:files)levels.put(file,level(file));return files;}
  private void updateArmed(){if(armedLabel!=null)armedLabel.setText(armedTrack==null?"REC : nouvelle piste":"REC : remplacer la voix sélectionnée");}
+ void armNewVoice(){if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}}
+ void undoLastPunch(){undoPunch();}
+ void exportSong(){requestMaster();}
  private void undoPunch(){if(!canRecord()||armedTrack==null||!PunchEdit.canUndo(armedTrack))return;stopPlayback();File root=PunchEdit.root(armedTrack.getParentFile());try{PunchEdit.undo(armedTrack);armedTrack=new File(PunchEdit.active(root),"wet.wav");refreshTakes();if(wavs.contains(armedTrack))takes.setSelection(wavs.indexOf(armedTrack));updateArmed();message.setText("Reprise annulée");}catch(IOException ex){message.setText(ex.getMessage());}}
  private void seedPreview(File file,TakeTimeline.Clip clip){if(clip!=null&&file.isFile()&&file.length()>44){float duration=clip.seconds;try{VocalEngineer.Format fmt=VocalEngineer.format(file);duration=fmt.frames()/(float)fmt.rate;}catch(IOException ignored){}waveCache.put(file,new TakeTimeline.Clip("Voix traitée",Math.max(.001f,duration),clip.peaks,ClipOffset.read(file.getParentFile())/1000f));previewOnly.add(file);}}
  private void finishPunch(File capture,File target,int level,String report,TakeTimeline.Clip provisional){

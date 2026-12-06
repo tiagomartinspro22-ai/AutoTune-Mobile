@@ -1,0 +1,2 @@
+# A10.7 minimal studio
+Timeline-first layout: compact project header, transport row, six small labeled vector icons, advanced tools in settings drawer. FX and Perfect Voice use understated two-line tiles, no external assets, no DSP changes. Project messages and armed track label remain below timeline; export/new voice/undo available in settings. Actual screen fit requires device validation; no claim of pixel-exact screenshot match.
