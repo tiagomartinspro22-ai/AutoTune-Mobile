@@ -1,0 +1,2 @@
+# A9.8
+Keep previous take rows visible while waveform previews load. Append a live recording lane with actual microphone peak telemetry sampled at UI tick cadence (approximate envelope, not sample-accurate waveform). Finalized WAV waveform replaces live preview; raw/wet pair represented as one lane while both remain accessible in take selector. Existing files are not deleted. Still no synchronized instrumental playback during REC, no independent multitrack mixer, and no bottom-sheet FX implementation. Device validation pending.
