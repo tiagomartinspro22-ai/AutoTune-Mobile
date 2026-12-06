@@ -7,8 +7,8 @@ android {
   applicationId 'com.autotunemobile.studio'
   minSdk 28
   targetSdk 35
-  versionCode 29
-  versionName '0.10.8-overlay-studio'
+  versionCode 30
+  versionName '0.10.9-empty-tracks'
   ndk { abiFilters 'arm64-v8a' }
   externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
  }

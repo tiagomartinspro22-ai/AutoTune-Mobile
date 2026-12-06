@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
   Button back=StudioUi.button(this,"‹",false);back.setContentDescription("Retour aux projets");top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,44),StudioUi.dp(this,44)));back.setOnClickListener(v->showHome());
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(StudioUi.dp(this,8),0,0,0);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   pageTitle=StudioUi.label(this,"Studio",16,StudioUi.FG);pageTitle.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);pageTitle.setSingleLine(true);pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(pageTitle);
-  identity.addView(StudioUi.label(this,"AUTOTUNE · 10.8",10,StudioUi.MUTED));
+  identity.addView(StudioUi.label(this,"AUTOTUNE · 10.9",10,StudioUi.MUTED));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);top.addView(liveBadge);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);
   FrameLayout content=new FrameLayout(this);studioContent=content;content.setClipChildren(true);shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
@@ -194,13 +194,13 @@ public class MainActivity extends Activity {
   Button usbNav=StudioUi.button(this,"Audio USB · réglages",false);more.addView(usbNav);usbNav.setOnClickListener(v->showPage(3));
   Button engineer=StudioUi.button(this,"Ingénieur du son",false);more.addView(engineer);engineer.setOnClickListener(v->showPage(4));
   Button pro=StudioUi.button(this,"FX Pro",false);more.addView(pro);pro.setOnClickListener(v->showPage(6));
-  Button newVoice=StudioUi.button(this,"＋ Nouvelle piste voix",false);more.addView(newVoice);newVoice.setOnClickListener(v->{projectsPanel.armNewVoice();showPage(0);});
+  Button newVoice=StudioUi.button(this,"＋ Ajouter une piste vide",false);more.addView(newVoice);newVoice.setOnClickListener(v->{projectsPanel.addEmptyTrack();showPage(0);});
   Button undoTool=StudioUi.button(this,"Annuler la reprise",false);more.addView(undoTool);undoTool.setOnClickListener(v->projectsPanel.undoLastPunch());
   Button exportSong=StudioUi.button(this,"Exporter le morceau",true);more.addView(exportSong);exportSong.setOnClickListener(v->projectsPanel.exportSong());
   LinearLayout l=pages[0];
   projectsPanel=new ProjectPanel(this);l.addView(projectsPanel,new LinearLayout.LayoutParams(-1,0,1));projectsPanel.moveToolsTo(pages[4]);projectsPanel.attachMixer(pages[8]);
   LinearLayout addPanel=pages[9];Button addInstrumental=StudioUi.button(this,"＋ Instrumentale",true);addPanel.addView(addInstrumental);addInstrumental.setOnClickListener(v->{showPage(0);projectsPanel.instrumentalShortcut();});
-  Button addVoice=StudioUi.button(this,"＋ Nouvelle piste voix",false);addPanel.addView(addVoice);addVoice.setOnClickListener(v->{projectsPanel.armNewVoice();showPage(0);});
+  Button addVoice=StudioUi.button(this,"＋ Ajouter une piste vide",false);addPanel.addView(addVoice);addVoice.setOnClickListener(v->{projectsPanel.addEmptyTrack();showPage(0);});
   Button addExternal=StudioUi.button(this,"Importer une voix WAV",false);addPanel.addView(addExternal);addExternal.setOnClickListener(v->{showPage(0);projectsPanel.importShortcut();});
   l=pages[1];
   scope=new PitchScope(this);l.addView(scope,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,235)));StudioUi.gap(l,12);

@@ -11,7 +11,7 @@ final class TakeTimeline extends View {
   Clip(String n,float s,float[] p){this(n,s,p,0);}
   Clip(String n,float s,float[] p,float o){name=n;seconds=s;peaks=p;offset=o;}
  }
- interface Listener{void select(int row);void seek(float seconds);}
+ interface Listener{void select(int row);void seek(float seconds);void addTrack();}
  private final Paint p=new Paint(3);private final Listener listener;
  private List<Clip> clips=Collections.emptyList();private int selected=-1;private float position=0,scroll=0,downX,downY,originScroll;private boolean drag,scrub;
  private Clip live;
@@ -34,7 +34,7 @@ final class TakeTimeline extends View {
  private float secondsVisible(){return 12f;}
  private float pxPerSecond(){return Math.max(1,getWidth()-labelWidth())/secondsVisible();}
  private float duration(){float max=12;for(Clip c:visibleClips())max=Math.max(max,c.offset+c.seconds);return max;}
- @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(48+Math.max(4,clips.size()+(live==null||liveRow>=0?0:1))*86+20),h));}
+ @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(48+Math.max(4,clips.size()+(live==null||liveRow>=0?0:1))*86+58),h));}
  private void fill(Canvas c,int color,float l,float t,float r,float b){p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);}
  private void text(Canvas c,String s,float x,float y,float size,int color){p.setColor(color);p.setStyle(Paint.Style.FILL);p.setTextSize(d(size));c.drawText(s,x,y,p);}
  private void line(Canvas c,float x,float y,float xx,float yy,int color,float width){p.setColor(color);p.setStrokeWidth(d(width));c.drawLine(x,y,xx,yy,p);}
@@ -55,9 +55,9 @@ final class TakeTimeline extends View {
   float play=left+(position-scroll)*pp;if(play>=left&&play<=right){line(c,play,header,play,getHeight(),0xfff9f7ff,1.3f);p.setColor(0xfff9f7ff);c.drawCircle(play,header,d(5),p);Path handle=new Path();handle.moveTo(play-d(8),header-d(12));handle.lineTo(play+d(8),header-d(12));handle.lineTo(play,header);handle.close();c.drawPath(handle,p);}c.restore();
   for(int i=0;i<rows.size();i++){float y=header+i*rh;int col=i==clips.size()?0xffff536b:COLORS[i%COLORS.length];fill(c,(i==selected||i==clips.size())?((col&0xffffff)|0x33000000):0xff101018,0,y,left,y+rh);
    text(c,"●",d(11),y+d(30),14,col);String n=rows.get(i).name;while(n.length()>1&&p.measureText(n)>left-d(35)){n=n.substring(0,n.length()-1);}text(c,n,d(30),y+d(30),12,col);
-   text(c,(i==selected||i==clips.size())? (i==clips.size()||live!=null&&i==liveRow?"● REC":"Sélectionnée"):"Écouter",d(30),y+d(55),11,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
+   text(c,(i==selected||i==clips.size())? (i==clips.size()||live!=null&&i==liveRow?"● REC":"Sélectionnée"):rows.get(i).seconds==0?"Vide":"Écouter",d(30),y+d(55),11,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
   }
-  if(rows.isEmpty())text(c,"Aucune prise · ajoute un WAV",d(12),header+d(30),12,0xffa6a4c0);
+  float plusY=header+rows.size()*rh;fill(c,0xff14141c,0,plusY,right,plusY+d(46));text(c,"＋ Ajouter une piste",d(14),plusY+d(28),13,StudioUi.ACC);line(c,0,plusY+d(46),right,plusY+d(46),0xff252530,1);
   line(c,left,0,left,getHeight(),0xff343344,1);
  }
  private float atX(float x){return Math.max(0,Math.min(ClipOffset.MAX/1000f,scroll+(x-labelWidth())/pxPerSecond()));}
@@ -65,7 +65,7 @@ final class TakeTimeline extends View {
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:
     downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;
-    scrub=live==null&&downX>=labelWidth()&&(downY<=d(42)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
+    scrub=live==null&&downY<d(42+clips.size()*86)&&downX>=labelWidth()&&(downY<=d(42)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
     if(scrub){getParent().requestDisallowInterceptTouchEvent(true);if(downY>d(42)){int row=(int)((downY-d(42))/d(86));if(row>=0&&row<clips.size())listener.select(row);}setPosition(atX(downX));}return true;
    case MotionEvent.ACTION_MOVE:
     if(scrub){float x=e.getX();if(x>getWidth()-d(18))scroll=Math.min(ClipOffset.MAX/1000f-secondsVisible(),scroll+.2f);else if(x<labelWidth()+d(18))scroll=Math.max(0,scroll-.2f);setPosition(atX(x));invalidate();return true;}
@@ -73,7 +73,7 @@ final class TakeTimeline extends View {
    case MotionEvent.ACTION_UP:
     getParent().requestDisallowInterceptTouchEvent(false);
     if(scrub){scrub=false;setPosition(atX(e.getX()));listener.seek(position);performClick();return true;}
-    if(!drag&&Math.abs(e.getY()-downY)<d(16)&&live==null){int row=(int)((e.getY()-d(42))/d(86));if(e.getY()>=d(42)&&row>=0&&row<clips.size())listener.select(row);if(e.getX()>=labelWidth())listener.seek(atX(e.getX()));performClick();}return true;
+    if(!drag&&Math.abs(e.getY()-downY)<d(16)&&live==null){float addY=d(42+clips.size()*86);if(downY>=addY&&downY<addY+d(46)&&e.getY()>=addY&&e.getY()<addY+d(46)){listener.addTrack();performClick();return true;}int row=(int)((e.getY()-d(42))/d(86));if(e.getY()>=d(42)&&row>=0&&row<clips.size())listener.select(row);if(e.getX()>=labelWidth())listener.seek(atX(e.getX()));performClick();}return true;
    case MotionEvent.ACTION_CANCEL:scrub=false;getParent().requestDisallowInterceptTouchEvent(false);return true;
   }return super.onTouchEvent(e);
  }

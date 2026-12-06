@@ -1,0 +1,2 @@
+# A10.9
+Add empty voice lanes using the timeline + row or Add drawer. Empty marker is local project metadata, never played/exported as audio. Tap empty lane, set playhead and REC: capture fills that folder and live waveform overlays the lane, preserving lane order and saved volume. Reopen project preserves empty lanes. Other lanes and DSP unchanged. Host test covers marker behavior; hardware UI/recording test still required.
