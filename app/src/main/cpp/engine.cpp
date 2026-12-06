@@ -64,11 +64,11 @@ aaudio_result_t openStream(AAudioStream** stream, bool output,int device,int rat
  AAudioStreamBuilder_delete(b);return r;
 }
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MainActivity_nativeStart(JNIEnv* env,jobject,jint inputId,jint outputId,jint channel,jint bursts){
+extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStart(JNIEnv* env,jobject,jint inputId,jint outputId,jint channel,jint bursts,jboolean mix){
  std::lock_guard<std::mutex> lock(lifecycle); closeAll();error=0;shortReads=0;peak=0;gain=0.25f;
  auto fail=[&](const char* stage,int r){char s[180];snprintf(s,sizeof(s),"%s: %s (%d)",stage,AAudio_convertResultToText(r),r);closeAll();return env->NewStringUTF(s);};
- auto r=openStream(&out,true,outputId,0,2,true);
- if(r!=AAUDIO_OK) r=openStream(&out,true,outputId,0,2,false);
+ auto r=openStream(&out,true,outputId,0,2,!mix);
+ if(r!=AAUDIO_OK && !mix) r=openStream(&out,true,outputId,0,2,false);
  if(r!=AAUDIO_OK) return fail("Sortie",r);
  int rate=AAudioStream_getSampleRate(out);
  r=openStream(&in,false,inputId,rate,2,true);
@@ -86,12 +86,13 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MainActivity_na
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
  return env->NewStringUTF("OK");
 }
-extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MainActivity_nativeStop(JNIEnv*,jobject){std::lock_guard<std::mutex> lock(lifecycle);closeAll();}
-extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MainActivity_nativeGain(JNIEnv*,jobject,jfloat value){gain.store(std::clamp(value,0.f,1.f));}
-extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MainActivity_nativeTune(JNIEnv*,jobject,jboolean on,jint k,jint m,jfloat amount,jfloat speed){
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeIsActive(JNIEnv*,jclass){return active.load()?JNI_TRUE:JNI_FALSE;}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeStop(JNIEnv*,jobject){std::lock_guard<std::mutex> lock(lifecycle);closeAll();}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeGain(JNIEnv*,jobject,jfloat value){gain.store(std::clamp(value,0.f,1.f));}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeTune(JNIEnv*,jobject,jboolean on,jint k,jint m,jfloat amount,jfloat speed){
  tuning.store(on);key.store(std::clamp(int(k),0,11));mode.store(std::clamp(int(m),0,2));strength.store(std::clamp(amount,0.f,1.f));speedMs.store(std::clamp(speed,10.f,200.f));
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MainActivity_nativeStats(JNIEnv* env,jobject){
+extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStats(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(lifecycle);
  char s[1000];
  const char* names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};

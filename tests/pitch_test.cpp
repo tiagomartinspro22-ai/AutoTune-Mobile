@@ -22,5 +22,16 @@ int main(){
   float y=p.process(x,true,.65f,0,0,65);
   assert(std::isfinite(y)&&std::abs(y)<=.251f);
  }
+ // Steady corrected tone: estimate F0 from rising zero crossings over the last second.
+ vocal::Processor q;q.reset(48000);
+ int crossings=0;float prev=0;
+ for(int i=0;i<96000;i++){
+  float x=.25f*std::sin(6.2831853f*230*i/48000);
+  float y=q.process(x,true,1.f,0,0,40);
+  if(i>=48000 && prev<=0 && y>0)crossings++;
+  prev=y;
+ }
+ std::printf("Corrected 230 Hz -> %d Hz (expected near Bb3 233 Hz)\n",crossings);
+ assert(crossings>=230&&crossings<=236);
  vocal::Detector silence;silence.reset(48000);for(int i=0;i<10000;i++)silence.push(0);assert(silence.last.frequency==0);
 }

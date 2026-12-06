@@ -65,11 +65,16 @@ public:
   last={rate/(best+shift),1-diff[best]};return true;
  }
 };
+// Period-aligned dual read heads: separated by one estimated input pitch period.
+// This is an experimental time-domain shifter, not a fully validated PSOLA engine.
+// Correction strength scales pitch distance, never a permanent dry/wet blend.
 class Processor {
  Detector detector;
  std::array<float,8192> delay{};
- int index=0,rate=48000,span=576,hold=-1;
+ int index=0,rate=48000,hold=-1;
  float phase=.25f,ratio=1,goal=1,wet=0,wetGoal=0;
+ float period=218.f,periodGoal=218.f,centerMidi=0.f;
+ bool voiced=false;
  float tap(float d) const{
   float p=float(index)-d;
   while(p<0)p+=delay.size();
@@ -80,30 +85,46 @@ public:
  Reading reading;
  int target=-1;
  float cents=0;
- void reset(int sr){*this=Processor{};rate=sr;span=std::clamp(int(sr*.012f),64,2048);detector.reset(sr);}
+ void reset(int sr){*this=Processor{};rate=sr;period=periodGoal=sr/220.f;detector.reset(sr);}
  float process(float x,bool enabled,float strength,int key,int mode,float speedMs){
   if(detector.push(x)){
    reading=detector.last;
-   if(reading.frequency>0 && reading.confidence>.8f){
+   if(reading.frequency>=65 && reading.frequency<=1100 && reading.confidence>.8f){
     float m=midi(reading.frequency);
-    int next=targetNote(m,key,mode);
-    if(hold>=0 && targetNote(float(hold),key,mode)==hold && std::abs(m-hold)<.62f)next=hold;
+    if(!voiced || std::abs(centerMidi-m)>2.f)centerMidi=m;
+    else centerMidi+=.14f*(m-centerMidi);
+    periodGoal=std::clamp(rate/reading.frequency,32.f,1600.f);
+    int next=targetNote(centerMidi,key,mode);
+    if(hold>=0 && targetNote(float(hold),key,mode)==hold && std::abs(centerMidi-hold)<.62f)next=hold;
     hold=next;target=next;cents=(next-m)*100;
-    float correction=std::copysign(std::max(0.f,std::abs(cents)-15.f),cents)*strength;
-    goal=std::exp2(std::clamp(correction,-100.f,100.f)/1200.f);
-    wetGoal=enabled && std::abs(correction)>2.f?1.f:0.f;
-   }else{target=-1;hold=-1;cents=0;goal=1;wetGoal=0;}
+    float distance=(next-centerMidi)*100;
+    float correction=std::copysign(std::max(0.f,std::abs(distance)-8.f),distance)*strength;
+    goal=std::exp2(std::clamp(correction,-150.f,150.f)/1200.f);
+    // Keep a single wet signal on voiced passages, even for near-zero correction.
+    wetGoal=enabled && strength>0?1.f:0.f;
+    if(!voiced && wet<.01f){period=periodGoal;phase=.25f;ratio=1.f;}
+    voiced=true;
+   }else{target=-1;hold=-1;cents=0;goal=1;wetGoal=0;voiced=false;}
   }
   if(!enabled || strength<=0){wetGoal=0;goal=1;}
   ratio+=(goal-ratio)/(std::max(10.f,speedMs)*.001f*rate);
-  wet+=(wetGoal-wet)/(rate*.012f);
+  period+=(periodGoal-period)/(rate*.012f);
+  wet+=(wetGoal-wet)/(rate*.004f);
+  if(wet<.001f && wetGoal==0)wet=0;
+  if(wet>.999f && wetGoal==1)wet=1;
   delay[index]=x;
-  float p2=phase+.5f;if(p2>=1)p2-=1;
-  float w=.5f-.5f*std::cos(6.28318530718f*phase);
-  float shifted=w*tap(2+phase*span)+(1-w)*tap(2+p2*span);
-  phase+=(1-ratio)/span; if(phase<0)phase+=1;if(phase>=1)phase-=1;
+  float y=x;
+  if(wet>0){
+   float p2=phase+.5f;if(p2>=1)p2-=1;
+   // Complementary Hann windows; read heads are separated by exactly one period.
+   float w=.5f-.5f*std::cos(6.28318530718f*phase);
+   float shifted=w*tap(2+phase*2*period)+(1-w)*tap(2+p2*2*period);
+   phase+=(1-ratio)/(2*period);
+   if(phase<0)phase+=1;if(phase>=1)phase-=1;
+   y=wet==1?shifted:x+(shifted-x)*wet;
+  }
   index=(index+1)%delay.size();
-  return x+(shifted-x)*wet;
+  return y;
  }
 };
 }

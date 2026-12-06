@@ -1,0 +1,65 @@
+package com.autotunemobile.app;
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.media.*;
+import android.os.*;
+
+public class MonitorService extends Service {
+ static {System.loadLibrary("vocal");}
+ static native String nativeStart(int input,int output,int channel,int bursts,boolean mix);
+ static native void nativeStop();
+ static native void nativeGain(float gain);
+ static native void nativeTune(boolean on,int key,int mode,float amount,float speed);
+ static native String nativeStats();
+ static native boolean nativeIsActive();
+ static boolean running=false, starting=false;
+ static String status="Monitoring arrete";
+ static final String STOP="com.autotunemobile.app.STOP";
+ static int inputId=-1,outputId=-1,channel=0,bursts=2;
+ static boolean mix=true;
+ static boolean tune=false;
+ static int key=0,scale=0,amount=65,speed=65,gain=25;
+ private AudioManager manager;
+ private final Handler h=new Handler(Looper.getMainLooper());
+ private final Runnable watchdog=new Runnable(){public void run(){
+  if(running && !nativeIsActive()){finish("Flux audio interrompu : "+nativeStats());return;}
+  if(running)h.postDelayed(this,500);
+ }};
+ private final AudioDeviceCallback devices=new AudioDeviceCallback(){
+  @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){
+   for(AudioDeviceInfo d:removed)if(d.getId()==inputId||d.getId()==outputId){finish("Carte son deconnectee");return;}
+  }
+ };
+ static void applySettings(){nativeTune(tune,key,scale,amount/100f,speed);nativeGain(gain/100f);}
+ @Override public void onCreate(){super.onCreate();manager=(AudioManager)getSystemService(AUDIO_SERVICE);manager.registerAudioDeviceCallback(devices,h);}
+ private Notification notification(){
+  NotificationManager nm=getSystemService(NotificationManager.class);
+  nm.createNotificationChannel(new NotificationChannel("monitor","Monitoring microphone",NotificationManager.IMPORTANCE_LOW));
+  PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+  PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,MonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+  return new Notification.Builder(this,"monitor").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("AutoTune Mobile").setContentText("Microphone USB actif — retour casque").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Arreter",stop).build()).build();
+ }
+ @Override public int onStartCommand(Intent intent,int flags,int startId){
+  if(intent==null || STOP.equals(intent.getAction())){finish("Monitoring arrete");return START_NOT_STICKY;}
+  if(running)return START_NOT_STICKY;
+  try{
+   if(Build.VERSION.SDK_INT>=29)startForeground(101,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+   else startForeground(101,notification());
+   inputId=intent.getIntExtra("input",-1);outputId=intent.getIntExtra("output",-1);
+   channel=intent.getIntExtra("channel",0);bursts=intent.getIntExtra("bursts",2);mix=intent.getBooleanExtra("mix",true);
+   if(inputId<0||outputId<0){finish("Route USB invalide");return START_NOT_STICKY;}
+   applySettings();
+   String r=nativeStart(inputId,outputId,channel,bursts,mix);
+   starting=false;
+   if(!"OK".equals(r)){finish(r);return START_NOT_STICKY;}
+   running=true;applySettings();
+   status="Monitoring actif — casque uniquement";
+   h.post(watchdog);
+  }catch(RuntimeException ex){finish("Impossible de demarrer : "+ex.getMessage());}
+  return START_NOT_STICKY;
+ }
+ private void finish(String message){status=message;starting=false;running=false;h.removeCallbacks(watchdog);nativeStop();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+ @Override public void onDestroy(){h.removeCallbacks(watchdog);manager.unregisterAudioDeviceCallback(devices);nativeStop();if(running)status="Monitoring arrete par Android";running=false;starting=false;super.onDestroy();}
+ @Override public IBinder onBind(Intent intent){return null;}
+}

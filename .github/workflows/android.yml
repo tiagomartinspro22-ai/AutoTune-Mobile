@@ -31,6 +31,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha2-preview
+          name: AutoTune-Mobile-Alpha3-preview
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
