@@ -13,3 +13,6 @@ No proprietary BandLab code, assets or services copied.
 
 ## Optional Graillon 3 interoperability
 Auburn Sounds Graillon 3 is a proprietary desktop effect; no Android binary/source or redistribution permission identified. Do not bundle the plugin. Optional desktop VST3 rendering with a user-installed licensed/free plugin via tools/graillon_render.py, plus independent WAV import in A9.1. Not live or phone-native, no tested Graillon instance yet. For native integration request Android ARM64 NDK DSP/CLAP or OEM SDK and redistribution terms from Auburn Sounds. Keep Skatotune default. Sources: https://www.auburnsounds.com/products/Graillon.html and https://www.auburnsounds.com/faq/Can-I-use-the-free-Auburn-Sounds-plug-ins-in-commercial-projects-without-any-restriction.html
+
+## A9.3 UI milestone
+Four navigable native workspaces, compact persistent monitoring/record/stop transport, actual REC/LIVE status, numerical slider readouts, screen restoration and distinct advanced controls. No fake timeline or inactive future tools in the interface. Android device visual testing pending.

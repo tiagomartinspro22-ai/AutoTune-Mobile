@@ -17,6 +17,7 @@ final class StudioUi {
  static void gap(LinearLayout l,int d){View v=new View(l.getContext());l.addView(v,new LinearLayout.LayoutParams(1,dp(l.getContext(),d)));}
  static Button button(Context c,String text,boolean primary){Button b=new Button(c);b.setText(text);b.setAllCaps(false);b.setTextColor(primary?0xff171127:FG);b.setTextSize(13);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(c,48));b.setMinimumHeight(dp(c,48));styleButton(b,primary);return b;}
  static void styleButton(Button b,boolean selected){Context c=b.getContext();b.setTextColor(selected?0xff171127:FG);b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),bg(c,selected?ACC:0xff252638,selected?0:LINE,13),null));}
+ static void styleNav(Button b,boolean selected){Context c=b.getContext();b.setTextColor(selected?ACC:MUTED);b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ffffff),bg(c,selected?0xff302747:PANEL,selected?0xff66518d:0,12),null));}
  static LinearLayout row(Context c){LinearLayout l=new LinearLayout(c);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
  static void weighted(LinearLayout r,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(r.getContext(),3),dp(r.getContext(),3),dp(r.getContext(),3),dp(r.getContext(),3));r.addView(v,p);}
 }
