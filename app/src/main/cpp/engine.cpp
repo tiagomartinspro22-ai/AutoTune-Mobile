@@ -71,6 +71,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   capture[i].l=y.l;capture[i].r=y.r;
   if(virtualEnabled.load(std::memory_order_relaxed))virtualPcm.push(y.l,y.r);
   dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
+  capture[i].l=dst[2*i];capture[i].r=dst[2*i+1]; // wet take matches digital headset feed; raw unchanged
  }
  if(virtualEnabled.load(std::memory_order_relaxed))for(int i=n;i<frames;i++)virtualPcm.push(0,0);
  if(recorder.recording()){for(int i=n;i<frames;i++)capture[i]={};recorder.push(capture.data(),frames,frames-n);}

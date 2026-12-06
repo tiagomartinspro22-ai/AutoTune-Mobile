@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);header.addView(top);
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   Button back=StudioUi.button(this,"‹",false);top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,48),-2));back.setOnClickListener(v->showHome());TextView brand=StudioUi.label(this,"AUTOTUNE",24,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);identity.addView(brand);
-  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.1",10,StudioUi.ACC));
+  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.2",10,StudioUi.ACC));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);liveBadge.setBackground(StudioUi.bg(this,0xff252638,0,12));int bp=StudioUi.dp(this,8);liveBadge.setPadding(bp,bp,bp,bp);top.addView(liveBadge);
   StudioUi.gap(header,6);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);header.addView(status);
@@ -204,7 +204,7 @@ public class MainActivity extends Activity {
   input=spinner(usb,"Entrée USB");output=spinner(usb,"Sortie USB");channel=spinner(usb,"Canal micro","1","2");channel.setSelection(MonitorService.channel);buffer=spinner(usb,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
   mix=new Switch(this);mix.setText("Partage audio (YouTube / autres apps)");mix.setChecked(MonitorService.mix);usb.addView(mix);
   Button refresh=StudioUi.button(this,"Détecter la carte USB",false);usb.addView(refresh);refresh.setOnClickListener(v->{if(!busy())refresh();});
-  gain=knob(usb,"Gain monitoring",100,MonitorService.gain);
+  gain=knob(usb,"Niveau voix · casque et prise",100,MonitorService.gain);
   stats=StudioUi.label(this,"",11,StudioUi.MUTED);stats.setTextIsSelectable(true);usb.addView(stats);
   if(MonitorService.inputId<0){usb.setVisibility(View.VISIBLE);}
   showPreset();

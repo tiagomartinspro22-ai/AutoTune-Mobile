@@ -15,13 +15,15 @@ final class TakeTimeline extends View {
  private final Paint p=new Paint(3);private final Listener listener;
  private List<Clip> clips=Collections.emptyList();private int selected=-1;private float position=0,scroll=0,downX,downY,originScroll;private boolean drag,scrub;
  private Clip live;
+ private int liveRow=-1;
+ boolean isScrubbing(){return scrub;}
  private final ArrayList<Float> livePeaks=new ArrayList<>();
  TakeTimeline(Context c,Listener l){super(c);listener=l;setBackgroundColor(0xff08080c);setContentDescription("Vue des prises audio, sélectionner une ligne pour écouter");}
  void setClips(List<Clip> c,int sel){clips=new ArrayList<>(c);selected=sel;requestLayout();invalidate();}
- void beginLive(String name,float offset){livePeaks.clear();live=new Clip(name,0,new float[0],offset);followPosition(offset);requestLayout();invalidate();}
+ void beginLive(String name,float offset,int row){liveRow=row;livePeaks.clear();live=new Clip(name,0,new float[0],offset);followPosition(offset);requestLayout();invalidate();}
  void updateLive(float seconds,float peak){if(live==null)return;if(livePeaks.size()<45000)livePeaks.add(Math.max(0,Math.min(1,peak)));float[] a=new float[livePeaks.size()];for(int i=0;i<a.length;i++)a[i]=livePeaks.get(i);live=new Clip(live.name,seconds,a,live.offset);followPosition(live.offset+seconds);invalidate();}
- void endLive(){live=null;livePeaks.clear();requestLayout();invalidate();}
- private List<Clip> visibleClips(){ArrayList<Clip> all=new ArrayList<>(clips);if(live!=null)all.add(live);return all;}
+ void endLive(){liveRow=-1;live=null;livePeaks.clear();requestLayout();invalidate();}
+ private List<Clip> visibleClips(){ArrayList<Clip> all=new ArrayList<>(clips);if(live!=null&&liveRow<0)all.add(live);return all;}
  void setSelection(int i){if(selected!=i){selected=i;invalidate();}}
  void setPosition(float s){if(Math.abs(s-position)>.015f){position=s;invalidate();}}
  void followPosition(float s){if(scrub)return;position=Math.max(0,s);if(position<scroll||position>scroll+secondsVisible()*.82f)scroll=Math.max(0,position-secondsVisible()*.32f);invalidate();}
@@ -31,7 +33,7 @@ final class TakeTimeline extends View {
  private float secondsVisible(){return 12f;}
  private float pxPerSecond(){return Math.max(1,getWidth()-labelWidth())/secondsVisible();}
  private float duration(){float max=12;for(Clip c:visibleClips())max=Math.max(max,c.offset+c.seconds);return max;}
- @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(48+Math.max(4,clips.size()+(live==null?0:1))*86+20),h));}
+ @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(48+Math.max(4,clips.size()+(live==null||liveRow>=0?0:1))*86+20),h));}
  private void fill(Canvas c,int color,float l,float t,float r,float b){p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);}
  private void text(Canvas c,String s,float x,float y,float size,int color){p.setColor(color);p.setStyle(Paint.Style.FILL);p.setTextSize(d(size));c.drawText(s,x,y,p);}
  private void line(Canvas c,float x,float y,float xx,float yy,int color,float width){p.setColor(color);p.setStrokeWidth(d(width));c.drawLine(x,y,xx,yy,p);}
@@ -46,12 +48,13 @@ final class TakeTimeline extends View {
    if(w>0&&x+w>left){RectF rect=new RectF(x,top,x+w,bottom);p.setColor((col&0xffffff)|0x29000000);p.setStyle(Paint.Style.FILL);c.drawRoundRect(rect,d(8),d(8),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor(col);c.drawRoundRect(rect,d(8),d(8),p);p.setStyle(Paint.Style.FILL);
     if(clip.peaks.length>0){float mid=(top+bottom)/2;int first=Math.max(0,(int)((left-x)/w*clip.peaks.length));int last=Math.min(clip.peaks.length,(int)((right-x)/w*clip.peaks.length)+1);for(int k=first;k<last;k++){float xx=x+w*(k+.5f)/clip.peaks.length;float amp=clip.peaks[k]*(bottom-top)*.43f;line(c,xx,mid-amp,xx,mid+amp,col,1);}}
    }
+   if(live!=null&&i==liveRow){float lx=left+(live.offset-scroll)*pp,lw=live.seconds*pp;fill(c,0xff73283c,lx,top,lx+lw,bottom);for(int k=0;k<live.peaks.length;k++){float xx=lx+lw*(k+.5f)/Math.max(1,live.peaks.length);float amp=live.peaks[k]*(bottom-top)*.43f;line(c,xx,(top+bottom)/2-amp,xx,(top+bottom)/2+amp,0xffff536b,1);}}
    line(c,left,y+rh,right,y+rh,0xff20202a,1);
   }
   float play=left+(position-scroll)*pp;if(play>=left&&play<=right){line(c,play,header,play,getHeight(),0xfff9f7ff,1.3f);p.setColor(0xfff9f7ff);c.drawCircle(play,header,d(5),p);Path handle=new Path();handle.moveTo(play-d(8),header-d(12));handle.lineTo(play+d(8),header-d(12));handle.lineTo(play,header);handle.close();c.drawPath(handle,p);}c.restore();
   for(int i=0;i<rows.size();i++){float y=header+i*rh;int col=i==clips.size()?0xffff536b:COLORS[i%COLORS.length];fill(c,(i==selected||i==clips.size())?((col&0xffffff)|0x33000000):0xff101018,0,y,left,y+rh);
    text(c,"●",d(11),y+d(30),14,col);String n=rows.get(i).name;while(n.length()>1&&p.measureText(n)>left-d(35)){n=n.substring(0,n.length()-1);}text(c,n,d(30),y+d(30),12,col);
-   text(c,(i==selected||i==clips.size())? (i==clips.size()?"● REC":"Sélectionnée"):"Écouter",d(30),y+d(55),11,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
+   text(c,(i==selected||i==clips.size())? (i==clips.size()||live!=null&&i==liveRow?"● REC":"Sélectionnée"):"Écouter",d(30),y+d(55),11,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
   }
   if(rows.isEmpty())text(c,"Aucune prise · ajoute un WAV",d(12),header+d(30),12,0xffa6a4c0);
   line(c,left,0,left,getHeight(),0xff343344,1);
@@ -61,8 +64,8 @@ final class TakeTimeline extends View {
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:
     downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;
-    scrub=live==null&&downX>=labelWidth()&&(downY<=d(42)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(18));
-    if(scrub){getParent().requestDisallowInterceptTouchEvent(true);setPosition(atX(downX));}return true;
+    scrub=live==null&&downX>=labelWidth()&&(downY<=d(42)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
+    if(scrub){getParent().requestDisallowInterceptTouchEvent(true);if(downY>d(42)){int row=(int)((downY-d(42))/d(86));if(row>=0&&row<clips.size())listener.select(row);}setPosition(atX(downX));}return true;
    case MotionEvent.ACTION_MOVE:
     if(scrub){float x=e.getX();if(x>getWidth()-d(18))scroll=Math.min(ClipOffset.MAX/1000f-secondsVisible(),scroll+.2f);else if(x<labelWidth()+d(18))scroll=Math.max(0,scroll-.2f);setPosition(atX(x));invalidate();return true;}
     if(downX>=labelWidth()&&Math.abs(e.getX()-downX)>d(10)){drag=true;getParent().requestDisallowInterceptTouchEvent(true);scroll=Math.max(0,Math.min(Math.max(0,duration()-secondsVisible()),originScroll+(downX-e.getX())/pxPerSecond()));invalidate();}return true;
