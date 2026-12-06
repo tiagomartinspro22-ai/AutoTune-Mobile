@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);header.addView(top);
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   Button back=StudioUi.button(this,"‹",false);top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,48),-2));back.setOnClickListener(v->showHome());TextView brand=StudioUi.label(this,"AUTOTUNE",24,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);identity.addView(brand);
-  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  09.10",10,StudioUi.ACC));
+  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.0",10,StudioUi.ACC));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);liveBadge.setBackground(StudioUi.bg(this,0xff252638,0,12));int bp=StudioUi.dp(this,8);liveBadge.setPadding(bp,bp,bp,bp);top.addView(liveBadge);
   StudioUi.gap(header,6);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);header.addView(status);
@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
   for(int i=0;i<5;i++){ScrollView sc=new ScrollView(this);sc.setFillViewport(i==0);sc.setClipToPadding(false);pageScroll[i]=sc;(i==0?content:drawerBody).addView(sc,new FrameLayout.LayoutParams(-1,-1));LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(i==0?0:pad,i==0?0:pad,i==0?0:pad,pad);sc.addView(panel);pages[i]=panel;}
   shell.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{if(bt-t!=ob-ot&&currentPage!=0)resizeDrawer();});
   LinearLayout quick=StudioUi.row(this);quick.setPadding(StudioUi.dp(this,6),0,StudioUi.dp(this,6),0);shell.addView(quick);
-  Button add=StudioUi.button(this,"＋ Audio",false);StudioUi.weighted(quick,add);add.setOnClickListener(v->{showPage(0);projectsPanel.importShortcut();});
+  Button add=StudioUi.button(this,"＋ Instru",false);StudioUi.weighted(quick,add);add.setOnClickListener(v->projectsPanel.instrumentalShortcut());
   Button fx=StudioUi.button(this,"+ FX",false);StudioUi.weighted(quick,fx);fx.setOnClickListener(v->toggleDrawer(2));navButtons[2]=fx;
   Button auto=StudioUi.button(this,"AutoTune",false);StudioUi.weighted(quick,auto);auto.setOnClickListener(v->toggleDrawer(1));navButtons[1]=auto;
   start=StudioUi.button(this,"Casque",false);StudioUi.weighted(quick,start);start.setOnClickListener(v->{if(MonitorService.nativeRecording()){toggleDrawer(3);}else if(MonitorService.running){stopService(new Intent(this,MonitorService.class));}else start();});
@@ -139,8 +139,9 @@ public class MainActivity extends Activity {
   Button rewind=StudioUi.button(this,"|◀",false);StudioUi.weighted(transport,rewind);rewind.setOnClickListener(v->projectsPanel.rewindShortcut());
   recordShortcut=StudioUi.button(this,"● REC",false);StudioUi.weighted(transport,recordShortcut);recordShortcut.setBackground(StudioUi.bg(this,0xffb92548,0xffff5776,24));recordShortcut.setTextColor(0xffffffff);recordShortcut.setOnClickListener(v->requestRecord());
   Button play=StudioUi.button(this,"▶",false);StudioUi.weighted(transport,play);play.setOnClickListener(v->projectsPanel.playShortcut());
-  Button stop=StudioUi.button(this,"■",false);StudioUi.weighted(transport,stop);stop.setOnClickListener(v->{if(MonitorService.nativeRecording())projectsPanel.recordShortcut();else if(MonitorService.running){MonitorService.status="Monitoring arrêté";stopService(new Intent(this,MonitorService.class));}else projectsPanel.stopPlayback();awaitingRecord=false;updateStatus();});
+  Button stop=StudioUi.button(this,"■",false);StudioUi.weighted(transport,stop);stop.setOnClickListener(v->{if(MonitorService.nativeRecording())projectsPanel.recordShortcut();else projectsPanel.stopPlayback();awaitingRecord=false;updateStatus();});
   LinearLayout nav=StudioUi.row(this);nav.setPadding(StudioUi.dp(this,6),0,StudioUi.dp(this,6),StudioUi.dp(this,4));shell.addView(nav);
+  Button mixerButton=StudioUi.button(this,"Mixeur",false);StudioUi.weighted(nav,mixerButton);mixerButton.setOnClickListener(v->projectsPanel.showMixer());
   Button engineer=StudioUi.button(this,"Ingénieur du son",false);StudioUi.weighted(nav,engineer);engineer.setOnClickListener(v->toggleDrawer(4));navButtons[4]=engineer;
   Button usbNav=StudioUi.button(this,"⚙ Audio USB",false);StudioUi.weighted(nav,usbNav);usbNav.setOnClickListener(v->toggleDrawer(3));navButtons[3]=usbNav;
   LinearLayout l=pages[0];
@@ -219,7 +220,7 @@ public class MainActivity extends Activity {
   if(ins.isEmpty()||outs.isEmpty()){MonitorService.status="Brancher une carte son USB";awaitingRecord=false;updateStatus();showPage(3);Toast.makeText(this,MonitorService.status,Toast.LENGTH_LONG).show();return;}
   applyTune();
   MonitorService.starting=true;MonitorService.status="Demarrage...";
-  Intent i=new Intent(this,MonitorService.class).putExtra("input",ins.get(input.getSelectedItemPosition()).getId()).putExtra("output",outs.get(output.getSelectedItemPosition()).getId()).putExtra("channel",channel.getSelectedItemPosition()).putExtra("bursts",buffer.getSelectedItemPosition()+1).putExtra("mix",virtualRequested||mix.isChecked()).putExtra("virtual",virtualRequested);
+  Intent i=new Intent(this,MonitorService.class).putExtra("input",ins.get(input.getSelectedItemPosition()).getId()).putExtra("output",outs.get(output.getSelectedItemPosition()).getId()).putExtra("channel",channel.getSelectedItemPosition()).putExtra("bursts",buffer.getSelectedItemPosition()+1).putExtra("mix",true).putExtra("virtual",virtualRequested);
   try{startForegroundService(i);}catch(RuntimeException ex){MonitorService.starting=false;MonitorService.status="Erreur : "+ex.getMessage();}
   updateStatus();
  }
@@ -242,11 +243,13 @@ public class MainActivity extends Activity {
    new android.app.AlertDialog.Builder(this).setTitle("Vérifier le mix proposé").setMessage(preview.toString()).setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->{if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de modifier le mix",Toast.LENGTH_SHORT).show();return;}undoMix=snapshotMix();applyMix(patch);}).show();});
   }catch(Exception e){patchError(e);}});
  }
+ void autoInstrumentalKey(KeyEstimator.Result r){detectedKey=r;applyKey.setEnabled(r.windows>=12);keyResult.setText("Auto-Key : "+r.name()+(r.usable()?" · appliquée":" · à confirmer"));if(r.usable()){updating=true;key.setSelection(r.key);scale.setSelection(r.mode);tune.setChecked(true);updating=false;applyTune();}}
  private void patchError(Exception e){runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,"Mixpatch : "+e.getMessage(),Toast.LENGTH_LONG).show();});}
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(request==PATCH_IMPORT||request==PATCH_EXPORT){patchResult(request,result,data);return;}
   if(request==ProjectPanel.EXPORT){projectsPanel.result(result,data);return;}
+  if(request==ProjectPanel.INSTRUMENTAL){projectsPanel.instrumentalResult(result,data);return;}
   if(request==ProjectPanel.IMPORT){projectsPanel.importResult(result,data);return;}
   if(request!=20||result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=data.getData();detectedKey=null;applyKey.setEnabled(false);analyzeButton.setEnabled(false);keyResult.setText("Analyse hors ligne de l'instrumentale...");

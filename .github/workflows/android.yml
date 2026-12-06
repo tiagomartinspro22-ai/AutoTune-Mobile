@@ -57,6 +57,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha9.10-Virtual-Mic-Lab
+          name: AutoTune-Mobile-Alpha10-Studio-Mixer
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
