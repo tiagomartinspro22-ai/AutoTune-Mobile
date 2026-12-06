@@ -10,7 +10,8 @@ public class MonitorService extends Service {
  static native String nativeStart(int input,int output,int channel,int bursts,boolean mix);
  static native void nativeStop();
  static native void nativeGain(float gain);
- static native void nativeTune(boolean on,int key,int mode,float amount,float speed);
+ static native void nativeTune(boolean on,int key,int mode,float amount,float speed,float humanize,float flex,float vibrato,boolean classic);
+ static native void nativeFx(float comp,float space,float echo,float tone);
  static native String nativeStats();
  static native boolean nativeIsActive();
  static boolean running=false, starting=false;
@@ -19,7 +20,8 @@ public class MonitorService extends Service {
  static int inputId=-1,outputId=-1,channel=0,bursts=2;
  static boolean mix=true;
  static boolean tune=false;
- static int key=0,scale=0,amount=85,speed=35,gain=25;
+ static int key=0,scale=0,amount=100,speed=12,gain=25,humanize=10,flex=0,vibrato=65,comp=0,space=0,echo=0,tone=0;
+ static boolean classic=false;
  private AudioManager manager;
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable watchdog=new Runnable(){public void run(){
@@ -31,7 +33,7 @@ public class MonitorService extends Service {
    for(AudioDeviceInfo d:removed)if(d.getId()==inputId||d.getId()==outputId){finish("Carte son deconnectee");return;}
   }
  };
- static void applySettings(){nativeTune(tune,key,scale,amount/100f,speed);nativeGain(gain/100f);}
+ static void applySettings(){nativeTune(tune,key,scale,amount/100f,speed,humanize,flex,vibrato/100f,classic);nativeFx(comp/100f,space/100f,echo/100f,tone/100f);nativeGain(gain/100f);}
  @Override public void onCreate(){super.onCreate();manager=(AudioManager)getSystemService(AUDIO_SERVICE);manager.registerAudioDeviceCallback(devices,h);}
  private Notification notification(){
   NotificationManager nm=getSystemService(NotificationManager.class);

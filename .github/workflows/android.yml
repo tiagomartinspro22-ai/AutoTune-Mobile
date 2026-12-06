@@ -28,11 +28,13 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Instrumental key smoke tests
         run: javac -d /tmp/keytest app/src/main/java/com/autotunemobile/app/KeyEstimator.java tests/KeyEstimatorTest.java && java -cp /tmp/keytest com.autotunemobile.app.KeyEstimatorTest
+      - name: Test vocal FX bypass and stability
+        run: g++ -std=c++17 -O2 -Wall -Wextra tests/fx_test.cpp -o /tmp/fx_test && /tmp/fx_test
       - name: Build pinned Skatotune DSP and test C ABI
         run: bash scripts/build-skato.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha5-Skatotune
+          name: AutoTune-Mobile-Alpha6-Presets
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

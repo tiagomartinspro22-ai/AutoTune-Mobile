@@ -22,7 +22,7 @@ pub unsafe extern "C" fn skato_destroy(p:*mut MobileEngine){if !p.is_null(){drop
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn skato_latency(p:*const MobileEngine)->u32{unsafe{p.as_ref()}.map_or(0,|p|p.engine.latency_samples())}
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize,enabled:i32,key:i32,mode:i32,amount:f32,speed:f32,telemetry:*mut Telemetry){
+pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize,enabled:i32,key:i32,mode:i32,amount:f32,speed:f32,humanize:f32,flex:f32,vibrato:f32,classic:i32,telemetry:*mut Telemetry){
     let Some(p)=(unsafe{p.as_mut()})else{return};
     if data.is_null()||n==0||n>8192{return}
     let buf=unsafe{std::slice::from_raw_parts_mut(data,n)};
@@ -36,7 +36,10 @@ pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize
     s.key=key.clamp(0,11) as u8;
     s.scale=match mode{1=>ScaleKind::Major,2=>ScaleKind::NaturalMinor,_=>ScaleKind::Chromatic};
     s.note_states=s.scale.note_states(s.key);
-    s.amount=amount.clamp(0.0,1.0);s.retune_ms=speed.clamp(10.0,200.0);
+    s.amount=amount.clamp(0.0,1.0);s.retune_ms=speed.clamp(0.0,200.0);
+    s.humanize=humanize.clamp(0.0,100.0);s.flex_tune=flex.clamp(0.0,100.0);s.vibrato_depth=vibrato.clamp(0.0,1.0);
+    s.preserve_vibrato=vibrato>0.0;s.ignore_vibrato=vibrato>0.0;
+    s.engine=if classic!=0{EngineKind::Classic}else{EngineKind::Natural};s.snap_min_cents=0.0;
     if s!=p.settings{p.engine.set_settings(&s);p.settings=s;}
     for block in buf.chunks_mut(4096){p.engine.process(&mut[block],&[]);}
     let fade_len=(p.engine.config().sample_rate*0.008) as usize;
@@ -51,16 +54,34 @@ mod tests{
         let p=skato_create(48000);assert!(!p.is_null());
         let mut frame=empty();let mut x=[0.1f32;128];
         unsafe{
-            skato_process(p,x.as_mut_ptr(),x.len(),0,0,0,1.0,20.0,&mut frame);assert_eq!(x,[0.1;128]);
+            skato_process(p,x.as_mut_ptr(),x.len(),0,0,0,1.0,20.0,0.0,0.0,1.0,0,&mut frame);assert_eq!(x,[0.1;128]);
             assert!(skato_latency(p)>0);let mut phase=0f32;
             for _ in 0..400{
                 for s in &mut x{*s=0.25*phase.sin();phase+=std::f32::consts::TAU*225.0/48000.0;}
-                skato_process(p,x.as_mut_ptr(),x.len(),1,0,0,0.85,35.0,&mut frame);
+                skato_process(p,x.as_mut_ptr(),x.len(),1,0,0,0.85,35.0,35.0,10.0,1.0,0,&mut frame);
                 assert!(x.iter().all(|v|v.is_finite()));
             }
             assert!(frame.hz>200.0&&frame.hz<250.0,"detected {}",frame.hz);
             assert!((frame.target_midi-57.0).abs()<0.1,"target {}",frame.target_midi);
             skato_destroy(p);
+        }
+    }
+    #[test]fn measured_waveform_moves_toward_target(){
+        for classic in [0,1] {
+            let p=skato_create(48000);assert!(!p.is_null());
+            let mut frame=empty();let mut x=[0.0f32;128];
+            let mut last=0.0;let mut crossings=0;let mut sample=0usize;
+            unsafe {
+                for block in 0..750 {
+                    for s in &mut x {*s=0.25*(std::f64::consts::TAU*229.0*sample as f64/48000.0).sin() as f32;sample+=1;}
+                    skato_process(p,x.as_mut_ptr(),x.len(),1,0,1,1.0,0.0,0.0,0.0,0.0,classic,&mut frame);
+                    for &s in &x{assert!(s.is_finite());if block>=375&&last<=0.0&&s>0.0{crossings+=1;}last=s;}
+                }
+                println!("engine={classic}, measured output rising crossings per second={crossings}",);
+                assert!((frame.target_midi-57.0).abs()<0.1);
+                assert!((crossings as i32-220).abs()<=5,"measured {crossings}, input 229 Hz, target 220 Hz");
+                skato_destroy(p);
+            }
         }
     }
 }

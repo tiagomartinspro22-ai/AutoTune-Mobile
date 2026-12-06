@@ -8,12 +8,13 @@
 #include <mutex>
 #include <cstddef>
 #include <cstdint>
+#include "vocal_fx.hpp"
 extern "C" {
 struct SkatoTelemetry {float hz,target_midi,cents_error,confidence;};
 void* skato_create(uint32_t rate);
 void skato_destroy(void*);
 uint32_t skato_latency(const void*);
-void skato_process(void*,float*,size_t,int,int,int,float,float,SkatoTelemetry*);
+void skato_process(void*,float*,size_t,int,int,int,float,float,float,float,float,int,SkatoTelemetry*);
 }
 
 namespace {
@@ -28,7 +29,10 @@ std::atomic<int> dspLatency{0};
 std::array<float,8192> mono{};
 std::atomic<bool> tuning{false};
 std::atomic<int> key{0},mode{0},note{-1},freq10{0},cents10{0},confidence{0};
-std::atomic<float> strength{.65f},speedMs{65.f};
+std::atomic<float> strength{1.f},speedMs{12.f},humanize{10.f},flexTune{0.f},vibrato{.65f};
+std::atomic<int> classic{0};
+std::atomic<float> comp{0},space{0},echo{0},tone{0};
+vocalfx::Rack rack;
 std::array<float,8192> scratch{};
 void errorCallback(AAudioStream*,void*,aaudio_result_t e){ error.store(e); active.store(false); }
 aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t frames){
@@ -47,11 +51,12 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   mono[i]=x;
  }
  SkatoTelemetry t{0,-1,0,0};
- if(skato && n>0)skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),&t);
+ if(skato && n>0)skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),humanize.load(),flexTune.load(),vibrato.load(),classic.load(),&t);
+ vocalfx::Params fx{comp.load(),space.load(),echo.load(),tone.load()};
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
-  float y=std::clamp(processed*g,-0.95f,0.95f);
-  dst[2*i]=dst[2*i+1]=y;
+  auto y=rack.process(processed,fx);
+  dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
  }
  note.store(t.target_midi>=0?int(std::lround(t.target_midi)):-1);
  freq10.store(int(t.hz*10));cents10.store(int(t.cents_error*10));confidence.store(int(t.confidence*100));
@@ -99,7 +104,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
  skato=skato_create(rate);
  if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
- dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
+ rack.reset(rate);dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -108,8 +113,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
 extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeIsActive(JNIEnv*,jclass){return active.load()?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeStop(JNIEnv*,jobject){std::lock_guard<std::mutex> lock(lifecycle);closeAll();}
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeGain(JNIEnv*,jobject,jfloat value){gain.store(std::clamp(value,0.f,1.f));}
-extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeTune(JNIEnv*,jobject,jboolean on,jint k,jint m,jfloat amount,jfloat speed){
- tuning.store(on);key.store(std::clamp(int(k),0,11));mode.store(std::clamp(int(m),0,2));strength.store(std::clamp(amount,0.f,1.f));speedMs.store(std::clamp(speed,10.f,200.f));
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeTune(JNIEnv*,jobject,jboolean on,jint k,jint m,jfloat amount,jfloat speed,jfloat human,jfloat flex,jfloat vib,jboolean cl){
+ tuning.store(on);key.store(std::clamp(int(k),0,11));mode.store(std::clamp(int(m),0,2));strength.store(std::clamp(amount,0.f,1.f));speedMs.store(std::clamp(speed,0.f,200.f));humanize.store(std::clamp(human,0.f,100.f));flexTune.store(std::clamp(flex,0.f,100.f));vibrato.store(std::clamp(vib,0.f,1.f));classic.store(cl?1:0);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeFx(JNIEnv*,jclass,jfloat c,jfloat s,jfloat d,jfloat t){
+ comp.store(std::clamp(c,0.f,1.f));space.store(std::clamp(s,0.f,1.f));echo.store(std::clamp(d,0.f,1.f));tone.store(std::clamp(t,-1.f,1.f));
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStats(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(lifecycle);
@@ -120,7 +128,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  if(target>=0)snprintf(targetName,sizeof(targetName),"%s%d",names[target%12],target/12-1);
  if(!in||!out) return env->NewStringUTF("Arrete");
  int rate=AAudioStream_getSampleRate(out),b=AAudioStream_getBufferSizeInFrames(out),ib=AAudioStream_getBufferSizeInFrames(in);
- snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression OFF\nSkatotune Live PSOLA HQ : %.2f ms DSP (hors USB)",
- active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",1000.0*dspLatency.load()/rate);
+ snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression %.0f %%\nSkatotune Live %s HQ : %.2f ms DSP (hors USB)",
+ active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",100.0*comp.load(),classic.load()?"Classic":"PSOLA",1000.0*dspLatency.load()/rate);
  return env->NewStringUTF(s);
 }
