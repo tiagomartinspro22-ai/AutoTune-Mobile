@@ -50,6 +50,8 @@ jobs:
           java -cp /tmp/engtest com.autotunemobile.app.VocalEngineerTest
       - name: Test paired WAV recorder
         run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
+      - name: Test custom preset code parser
+        run: javac -d /tmp/presetcode app/src/main/java/com/autotunemobile/app/PresetCode.java tests/PresetCodeTest.java && java -cp /tmp/presetcode com.autotunemobile.app.PresetCodeTest
       - name: Test non-destructive WAV punch
         run: javac -d /tmp/punchtest app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,PunchEdit}.java tests/PunchEditTest.java && java -cp /tmp/punchtest com.autotunemobile.app.PunchEditTest
       - name: Test clip position and playback offset arithmetic
@@ -61,6 +63,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha10.2-Punch-Monitor
+          name: AutoTune-Mobile-Alpha10.3-Preset-Codes
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

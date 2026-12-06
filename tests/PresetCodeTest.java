@@ -1,0 +1,5 @@
+package com.autotunemobile.app;
+public class PresetCodeTest{
+ static void reject(String text){try{PresetCode.parse(text);throw new AssertionError("Accepted invalid code");}catch(IllegalArgumentException expected){}}
+ public static void main(String[] args){String valid="AT1|Booba - Grave melodique|amount=96;humanize=18;flex=5;vibrato=55;compression=65;reverb=23;delay=18;warmth=30;ducking=55;tracking=65;retune_ms=14;tone=-22;formant_tenths=0;classic=0;transition_ms=-1;tempo_sync=0";PresetCode p=PresetCode.parse(valid);if(p.values.size()!=16||p.values.get("retune_ms")!=14||!p.encode().equals(valid))throw new AssertionError();reject(valid.replace("amount=96","amount=101"));reject(valid.replace("amount=96","gain=96"));reject(valid.replace("humanize=18","amount=18"));reject(valid.replace(";tempo_sync=0",""));reject(valid+";key=1");reject(valid.replace("classic=0","classic=2"));reject(valid.replace("transition_ms=-1","transition_ms=-2"));System.out.println("AT1 round-trip and invalid code tests passed");}
+}

@@ -7,8 +7,8 @@ android {
   applicationId 'com.autotunemobile.studio'
   minSdk 28
   targetSdk 35
-  versionCode 23
-  versionName '0.10.2-punch-monitor'
+  versionCode 24
+  versionName '0.10.3-preset-codes'
   ndk { abiFilters 'arm64-v8a' }
   externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
  }

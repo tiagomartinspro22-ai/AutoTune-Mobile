@@ -26,6 +26,10 @@ public class MainActivity extends Activity {
  private PitchScope scope;
  private Button[] presetCards;
  private TextView presetTitle;
+ private LinearLayout customPresetList;
+ private String customPresetName;
+ private static final String PRESET_PREFS="vocal_codes_v1";
+ private static final int MAX_CUSTOM_PRESETS=64;
  private int tickCount=0;
  private ProjectPanel projectsPanel;
  private final LinearLayout[] pages=new LinearLayout[5];
@@ -105,8 +109,8 @@ public class MainActivity extends Activity {
  }
  private void toggleDrawer(int index){showPage(currentPage==index?0:index);}
  private void section(LinearLayout l,String name){TextView t=new TextView(this);t.setText(name);t.setTextSize(13);t.setTextColor(0xffc4b5fd);t.setPadding(0,20,0,8);l.addView(t);}
- private void preset(int index){int[] p=VocalPresets.VALUES[index];MonitorService.presetIndex=index;updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);duck.setProgress(VocalPresets.DUCK[index]);warmth.setProgress(VocalPresets.WARMTH[index]);tune.setChecked(true);updating=false;applyTune();showPreset();}
- private void showPreset(){if(presetCards==null)return;for(int i=0;i<presetCards.length;i++)StudioUi.styleButton(presetCards[i],i==MonitorService.presetIndex);if(presetTitle!=null)presetTitle.setText(MonitorService.presetIndex<0?"PERSONNALISÉ":VocalPresets.NAMES[MonitorService.presetIndex]);}
+ private void preset(int index){if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return;}customPresetName=null;int[] p=VocalPresets.VALUES[index];MonitorService.presetIndex=index;updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);duck.setProgress(VocalPresets.DUCK[index]);warmth.setProgress(VocalPresets.WARMTH[index]);tune.setChecked(true);updating=false;applyTune();showPreset();}
+ private void showPreset(){if(presetCards==null)return;for(int i=0;i<presetCards.length;i++)StudioUi.styleButton(presetCards[i],i==MonitorService.presetIndex);if(presetTitle!=null)presetTitle.setText(MonitorService.presetIndex<0?(customPresetName==null?"PERSONNALISÉ":customPresetName):VocalPresets.NAMES[MonitorService.presetIndex]);}
  private LinearLayout fold(LinearLayout root,String title,boolean open){Button toggle=StudioUi.button(this,title+(open?"  −":"  +"),false);root.addView(toggle);LinearLayout panel=StudioUi.panel(this);root.addView(panel);panel.setVisibility(open?View.VISIBLE:View.GONE);toggle.setOnClickListener(v->{boolean show=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(show?View.VISIBLE:View.GONE);toggle.setText(title+(show?"  −":"  +"));});StudioUi.gap(root,10);return panel;}
  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);manager=(AudioManager)getSystemService(AUDIO_SERVICE);updating=true;
   getWindow().setStatusBarColor(StudioUi.BG);getWindow().setNavigationBarColor(StudioUi.BG);
@@ -115,7 +119,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);header.addView(top);
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   Button back=StudioUi.button(this,"‹",false);top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,48),-2));back.setOnClickListener(v->showHome());TextView brand=StudioUi.label(this,"AUTOTUNE",24,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);identity.addView(brand);
-  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.2",10,StudioUi.ACC));
+  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.3",10,StudioUi.ACC));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);liveBadge.setBackground(StudioUi.bg(this,0xff252638,0,12));int bp=StudioUi.dp(this,8);liveBadge.setPadding(bp,bp,bp,bp);top.addView(liveBadge);
   StudioUi.gap(header,6);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);header.addView(status);
@@ -154,6 +158,8 @@ public class MainActivity extends Activity {
   String[] shortNames={"Natural","Melodic","Hard Tune","PNL · Air","Jul · Bright","Damso · Deep","Ninho · Clean","SCH · Dark","Travis · Wide","Weeknd · Smooth","YUZMV · Intime"};
   presetCards=new Button[shortNames.length];int cols=getResources().getConfiguration().screenWidthDp>=600?3:2;
   for(int i=0;i<shortNames.length;i+=cols){LinearLayout row=StudioUi.row(this);presets.addView(row);for(int k=0;k<cols;k++){int ix=i+k;if(ix>=shortNames.length){StudioUi.weighted(row,new View(this));continue;}Button card=StudioUi.button(this,shortNames[ix],false);presetCards[ix]=card;StudioUi.weighted(row,card);card.setOnClickListener(v->preset(ix));}}
+  LinearLayout customRow=StudioUi.row(this);presets.addView(customRow);TextView customTitle=StudioUi.label(this,"MES PRESETS",11,StudioUi.ACC);StudioUi.weighted(customRow,customTitle);Button addCode=StudioUi.button(this,"＋",true);addCode.setContentDescription("Ajouter un preset par code");customRow.addView(addCode,new LinearLayout.LayoutParams(StudioUi.dp(this,52),-2));addCode.setOnClickListener(v->presetCodeDialog());
+  customPresetList=new LinearLayout(this);customPresetList.setOrientation(LinearLayout.VERTICAL);presets.addView(customPresetList);refreshCustomPresets();
   StudioUi.gap(l,12);
   LinearLayout pitch=StudioUi.panel(this);l.addView(pitch);pitch.addView(StudioUi.label(this,"02  /  PITCH ENGINE",11,StudioUi.ACC));
   tune=new Switch(this);tune.setText("Correction Skatotune");tune.setChecked(MonitorService.tune);pitch.addView(tune);
@@ -229,7 +235,37 @@ public class MainActivity extends Activity {
  }
  private int offset(String key){return "tone".equals(key)?100:"formant_tenths".equals(key)?30:0;}
  private java.util.Map<String,Integer> snapshotMix(){java.util.Map<String,Integer> m=new java.util.LinkedHashMap<>();for(java.util.Map.Entry<String,SeekBar> e:mixControls().entrySet())m.put(e.getKey(),e.getValue().getProgress()-offset(e.getKey()));return m;}
- private void applyMix(java.util.Map<String,Integer> patch){updating=true;for(java.util.Map.Entry<String,Integer> e:patch.entrySet())mixControls().get(e.getKey()).setProgress(e.getValue()+offset(e.getKey()));MonitorService.presetIndex=-1;updating=false;applyTune();showPreset();}
+ private void applyMix(java.util.Map<String,Integer> patch){customPresetName=null;updating=true;for(java.util.Map.Entry<String,Integer> e:patch.entrySet())mixControls().get(e.getKey()).setProgress(e.getValue()+offset(e.getKey()));MonitorService.presetIndex=-1;updating=false;applyTune();showPreset();}
+ private android.content.SharedPreferences presetPrefs(){return getSharedPreferences(PRESET_PREFS,MODE_PRIVATE);}
+ private void refreshCustomPresets(){
+  if(customPresetList==null)return;customPresetList.removeAllViews();
+  java.util.TreeMap<String,?> saved=new java.util.TreeMap<>(presetPrefs().getAll());
+  if(saved.isEmpty())customPresetList.addView(StudioUi.label(this,"Colle un code ChatGPT avec le bouton +.",12,StudioUi.MUTED));
+  for(java.util.Map.Entry<String,?> entry:saved.entrySet()){
+   if(!(entry.getValue() instanceof String))continue;final PresetCode code;try{code=PresetCode.parse((String)entry.getValue());}catch(IllegalArgumentException ex){continue;}
+   LinearLayout row=StudioUi.row(this);customPresetList.addView(row);Button apply=StudioUi.button(this,code.name,false);StudioUi.weighted(row,apply);apply.setOnClickListener(v->applyCode(code));apply.setOnLongClickListener(v->{new android.app.AlertDialog.Builder(this).setTitle(code.name).setItems(new String[]{"Copier le code","Supprimer le preset"},(d,which)->{if(which==0)copyCode(code.encode());else new android.app.AlertDialog.Builder(this).setTitle("Supprimer "+code.name+" ?").setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(x,y)->{presetPrefs().edit().remove(entry.getKey()).apply();refreshCustomPresets();}).show();}).show();return true;});
+  }
+ }
+ private void copyCode(String code){android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("Preset AutoTune",code));Toast.makeText(this,"Code copié",Toast.LENGTH_SHORT).show();}
+ private boolean applyCode(PresetCode code){
+  if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return false;}
+  undoMix=snapshotMix();updating=true;for(java.util.Map.Entry<String,SeekBar> e:mixControls().entrySet())e.getValue().setProgress(code.values.get(e.getKey())+offset(e.getKey()));
+  classic.setChecked(code.values.get("classic")==1);int tr=code.values.get("transition_ms");linkedTransition.setChecked(tr<0);transition.setProgress(Math.max(0,tr));tempoSync.setChecked(code.values.get("tempo_sync")==1);tune.setChecked(true);MonitorService.presetIndex=-1;customPresetName=code.name;updating=false;applyTune();showPreset();return true;
+ }
+ private void saveCode(PresetCode code){
+  if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return;}
+  if(!presetPrefs().contains(code.name)&&presetPrefs().getAll().size()>=MAX_CUSTOM_PRESETS){Toast.makeText(this,"Limite de 64 presets : supprime un preset",Toast.LENGTH_LONG).show();return;}
+  if(!presetPrefs().edit().putString(code.name,code.encode()).commit()){Toast.makeText(this,"Sauvegarde impossible",Toast.LENGTH_LONG).show();return;}applyCode(code);refreshCustomPresets();
+ }
+ private void presetCodeDialog(){
+  if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return;}
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);int pad=StudioUi.dp(this,16);panel.setPadding(pad,pad,pad,pad);panel.addView(StudioUi.label(this,"Colle un code AT1 généré par ChatGPT. Il contient l’AutoTune et les effets, sans modifier la tonalité de ton morceau ni le niveau du monitoring.",13,StudioUi.MUTED));
+  EditText codeInput=new EditText(this);codeInput.setHint("AT1|Nom|amount=...");codeInput.setMinLines(4);codeInput.setMaxLines(9);codeInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);codeInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});panel.addView(codeInput);
+  Button paste=StudioUi.button(this,"Coller depuis le presse-papiers",false);panel.addView(paste);paste.setOnClickListener(v->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);android.content.ClipData data=cb.getPrimaryClip();if(data!=null&&data.getItemCount()>0)codeInput.setText(data.getItemAt(0).coerceToText(this));});
+  Button format=StudioUi.button(this,"Copier un exemple à envoyer à ChatGPT",false);panel.addView(format);format.setOnClickListener(v->{try{java.util.Map<String,Integer> values=snapshotMix();values.put("classic",classic.isChecked()?1:0);values.put("transition_ms",linkedTransition.isChecked()?-1:transition.getProgress());values.put("tempo_sync",tempoSync.isChecked()?1:0);copyCode(PresetCode.from("Mon preset",values).encode());}catch(Exception ex){codeInput.setError(ex.getMessage());}});
+  android.app.AlertDialog d=new android.app.AlertDialog.Builder(this).setTitle("Ajouter un preset par code").setView(panel).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",null).create();
+  d.setOnShowListener(v->d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{PresetCode code=PresetCode.parse(codeInput.getText().toString());String msg="Retune : "+code.values.get("retune_ms")+" ms · correction : "+code.values.get("amount")+" %\\nCompression : "+code.values.get("compression")+" % · réverb : "+code.values.get("reverb")+" % · delay : "+code.values.get("delay")+" %"+(presetPrefs().contains(code.name)?"\\nCe preset existe : remplacer ?":"");new android.app.AlertDialog.Builder(this).setTitle(code.name).setMessage(msg).setNegativeButton("Retour",null).setPositiveButton("Enregistrer et appliquer",(x,y)->{saveCode(code);d.dismiss();}).show();}catch(IllegalArgumentException ex){codeInput.setError(ex.getMessage());}}));d.show();
+ }
  private void patchResult(int request,int result,Intent data){
   if(result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=data.getData();
