@@ -12,6 +12,8 @@ public class MonitorService extends Service {
  static native void nativeAdvanced(int quality,float formant,float transition,float tracking);
  static native void nativeGain(float gain);
  static native void nativeTune(boolean on,int key,int mode,float amount,float speed,float humanize,float flex,float vibrato,boolean classic);
+ static native void nativeCreative(int mode,float amount,int quality);
+ static int creativeMode=0,creativeAmount=65,creativeQuality=0;
  static native void nativeFx(float comp,float space,float echo,float tone,float bpm,float duck,float warmth);
  static native float[] nativeMeter();
  static native String nativeStats();
@@ -46,7 +48,7 @@ public class MonitorService extends Service {
    for(AudioDeviceInfo d:removed)if(d.getId()==inputId||d.getId()==outputId){finish("Carte son deconnectee");return;}
   }
  };
- static void applySettings(){nativeAdvanced(quality,formant/10f,linkedTransition?-1:transition,tracking);nativeTune(tune,key,scale,amount/100f,speed,humanize,flex,vibrato/100f,classic);nativeFx(comp/100f,space/100f,echo/100f,tone/100f,tempoSync?bpm:0,duck/100f,warmth/100f);nativeGain(gain/100f);}
+ static void applySettings(){nativeAdvanced(quality,formant/10f,linkedTransition?-1:transition,tracking);nativeTune(tune,key,scale,amount/100f,speed,humanize,flex,vibrato/100f,classic);nativeFx(comp/100f,space/100f,echo/100f,tone/100f,tempoSync?bpm:0,duck/100f,warmth/100f);nativeGain(gain/100f);nativeCreative(creativeMode,creativeAmount/100f,creativeQuality);}
  @Override public void onCreate(){super.onCreate();manager=(AudioManager)getSystemService(AUDIO_SERVICE);manager.registerAudioDeviceCallback(devices,h);}
  private Notification notification(){
   NotificationManager nm=getSystemService(NotificationManager.class);

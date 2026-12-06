@@ -75,11 +75,17 @@ jobs:
         run: javac -d /tmp/offsettest app/src/main/java/com/autotunemobile/app/ClipOffset.java tests/ClipOffsetTest.java && java -cp /tmp/offsettest com.autotunemobile.app.ClipOffsetTest
       - name: Test virtual microphone PCM transport
         run: g++ -std=c++17 -O2 -Wall -Wextra tests/pcm_pipe_test.cpp -o /tmp/pcm_pipe_test && /tmp/pcm_pipe_test
+      - name: Fetch pinned Signalsmith dependencies
+        run: bash scripts/fetch-creative.sh
+      - name: Test creative DSP and spectral shift
+        run: |
+          g++ -std=c++17 -O3 -Iapp/src/main/cpp/vendor/stretch -Iapp/src/main/cpp/vendor/linear/include tests/creative_test.cpp -o /tmp/creative_test
+          /tmp/creative_test
       - name: Build pinned Skatotune DSP and test C ABI
         run: bash scripts/build-skato.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha11.3-Recording-Recovery
+          name: AutoTune-Mobile-Alpha12.0-Creative-Voice
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

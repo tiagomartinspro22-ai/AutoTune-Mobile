@@ -136,11 +136,17 @@ final class ProjectPanel extends LinearLayout {
     actions.add("Réduire le bruit · doux");handlers.add(()->editTrack(src,VocalEngineer.CLEAN));
     actions.add("Compression · dynamique");handlers.add(()->editTrack(src,VocalEngineer.COMP));
     actions.add("AutoMix · nettoyer et équilibrer");handlers.add(()->editTrack(src,VocalEngineer.MIX));
+    actions.add("Nettoyage neuronal · DeepFilterNet (essai)");handlers.add(()->creativeRender(src,99));
+    actions.add("Harmonies spectrales · Studio / Ultra");handlers.add(()->new android.app.AlertDialog.Builder(host).setTitle("Harmonies hors ligne").setItems(new String[]{"Angel · octave haute","Demon · octave basse","Eternal Choir · quinte et octave"},(d,w)->creativeRender(src,new int[]{1,2,8}[w])).setNegativeButton("Annuler",null).show());
    }
   }
   actions.add("Supprimer la piste");handlers.add(()->new android.app.AlertDialog.Builder(host).setTitle("Supprimer cette piste ?").setMessage("L’original reste récupérable avec Annuler la dernière édition.").setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(d,w)->editTrack(src,-2)).show());
   actions.add("Annuler la dernière édition");handlers.add(()->undoTrackEdit());
   new android.app.AlertDialog.Builder(host).setTitle(EmptyTrack.is(src)?"Piste vide":src.getName().equals("instrumental.audio")?"Instrumentale":"Éditer la voix").setItems(actions.toArray(new String[0]),(d,w)->handlers.get(w).run()).setNegativeButton("Fermer",null).show();
+ }
+ private void creativeRender(File src,int mode){
+  if(!canRecord()||!laneFiles.contains(src))return;stopPlayback();rendering=true;int volume=level(src),quality=Math.max(1,MonitorService.creativeQuality);message.setText("Rendu créatif hors ligne…");update();
+  io.execute(()->{File out=null;String status;try{out=CreativeRender.apply(host.getApplicationContext(),src,mode,quality);status="Rendu appliqué · original conservé";}catch(Exception|LinkageError ex){status="Rendu indisponible : "+ex.getMessage();}final File result=out;final String msg=status;host.runOnUiThread(()->{rendering=false;if(host.isDestroyed())return;if(result!=null){levels.put(result,volume);host.getPreferences(Activity.MODE_PRIVATE).edit().putInt("vol:"+result.getAbsolutePath(),volume).apply();armedTrack=null;refreshTakes();if(wavs.contains(result))takes.setSelection(wavs.indexOf(result));}message.setText(msg);update();});});
  }
  private void editTrack(File src,int mode){
   if(!canRecord()||!laneFiles.contains(src))return;stopPlayback();int at=pendingSeek,volume=level(src);rendering=true;message.setText(mode==-1?"Découpe…":mode==-2?"Suppression…":"Traitement de la voix…");update();

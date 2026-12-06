@@ -10,6 +10,7 @@
 #include <cstdint>
 #include "vocal_fx.hpp"
 #include "take_recorder.hpp"
+#include "creative_voice.hpp"
 #include "pcm_pipe.hpp"
 extern "C" {
 struct SkatoTelemetry {float hz,target_midi,cents_error,confidence,output_midi;};
@@ -39,6 +40,9 @@ std::atomic<int> classic{0},outputMidi100{-100},rateNow{48000};
 std::atomic<float> bpm{0},duck{0},warmth{0};
 std::atomic<float> comp{0},space{0},echo{0},tone{0};
 vocalfx::Rack rack;
+creative::Rack creativeRack;
+std::atomic<int> creativeMode{0},creativeQuality{0};
+std::atomic<float> creativeAmount{.65f};
 studio::Recorder recorder;
 studio::PcmPipe virtualPcm;
 std::atomic<bool> virtualEnabled{false};
@@ -68,6 +72,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
   auto y=rack.process(processed,fx);
+  y=creativeRack.tick(y,creativeMode.load(std::memory_order_relaxed),creativeAmount.load(std::memory_order_relaxed),creativeQuality.load(std::memory_order_relaxed));
   capture[i].l=y.l;capture[i].r=y.r;
   if(virtualEnabled.load(std::memory_order_relaxed))virtualPcm.push(y.l,y.r);
   dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
@@ -124,7 +129,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
  skato=skato_create_configured(rate,latency,range);
  if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
- rack.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
+ rack.reset(rate);creativeRack.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -175,3 +180,5 @@ extern "C" JNIEXPORT jint JNICALL Java_com_autotunemobile_app_VirtualMicBridge_n
  if(!virtualEnabled.load()||!active.load()||!dst)return -1;
  int16_t block[960];uint32_t n=virtualPcm.read(block,std::min<int>(960,env->GetArrayLength(dst)));if(n)env->SetShortArrayRegion(dst,0,n,block);return n;
 }
+
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeCreative(JNIEnv*,jclass,jint mode,jfloat amount,jint quality){creativeMode.store(std::clamp(int(mode),0,8));creativeAmount.store(std::clamp(float(amount),0.f,1.f));creativeQuality.store(std::clamp(int(quality),0,2));}
