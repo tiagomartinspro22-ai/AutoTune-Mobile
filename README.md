@@ -15,3 +15,6 @@ Native dark/violet studio UI, always-visible transport, responsive preset cards,
 
 ## Alpha 8.1 — YUZMV-inspired preset
 Adds an eleventh preset with Natural PSOLA, 96% pitch correction, 16 ms retune, humanize 23%, flex 5%, vibrato 80%, compression 46%, reverb 52%, delay 24%, EQ color -12%, wet ducking 48% and warmth 24%. Creative approximation of an intimate melancholic vocal aesthetic, not a reconstruction of actual artist session settings; no audio reference measured. Other ten presets unchanged. Tests now exercise actual ducking/warmth for every preset at 44.1/48 kHz. Device listening pending.
+
+## Studio DAW Alpha 9 (separate studio-daw branch)
+Local project folders, paired raw mono and processed stereo 24-bit PCM WAV capture at negotiated USB rate, before headphone gain. SPSC buffer and background disk writer; no disk I/O in audio callback. Record only with USB monitoring active. Playback and SAF export of takes. Separate Android application ID so stable Alpha 8.1 can coexist. No synchronized instrumental or multitrack timeline yet. Raw/wet captures share frame clock but pitch processing adds its own delay. Recorder reports missing/dropped frames; no crash recovery or device validation yet. Project takes stay local. Current build is the first milestone, not feature parity with BandLab Max.

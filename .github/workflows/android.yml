@@ -1,7 +1,7 @@
 name: AutoTune Mobile Android
 on:
   push:
-    branches: [main]
+    branches: [studio-daw]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,11 +34,13 @@ jobs:
           java -cp /tmp/presettest com.autotunemobile.app.PresetTest > /tmp/presets.txt
           g++ -std=c++17 -O2 -Wall -Wextra tests/fx_test.cpp -o /tmp/fx_test
           /tmp/fx_test /tmp/presets.txt
+      - name: Test paired WAV recorder
+        run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
       - name: Build pinned Skatotune DSP and test C ABI
         run: bash scripts/build-skato.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha8.1-YUZMV
+          name: AutoTune-Mobile-Alpha9-Studio-DAW
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

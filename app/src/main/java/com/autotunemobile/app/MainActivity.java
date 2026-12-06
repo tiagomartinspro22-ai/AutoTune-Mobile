@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
  private Button[] presetCards;
  private TextView presetTitle;
  private int tickCount=0;
+ private ProjectPanel projectsPanel;
  private Switch classic;
  private TextView values;
  private Button start,analyzeButton,applyKey;
@@ -46,7 +47,7 @@ public class MainActivity extends Activity {
  private void fill(Spinner s,ArrayList<AudioDeviceInfo> list,int flags,int id){list.clear();ArrayList<String> names=new ArrayList<>();int select=0;for(AudioDeviceInfo d:manager.getDevices(flags))if(usb(d)){if(d.getId()==id)select=list.size();list.add(d);names.add(d.getProductName()+" #"+d.getId());}if(names.isEmpty())names.add("Aucun appareil USB");adapter(s,names.toArray(new String[0]));s.setSelection(select);}
  private void refresh(){fill(input,ins,AudioManager.GET_DEVICES_INPUTS,MonitorService.inputId);fill(output,outs,AudioManager.GET_DEVICES_OUTPUTS,MonitorService.outputId);}
  private void applyTune(){if(updating||warmth==null)return;MonitorService.tune=tune.isChecked();MonitorService.key=key.getSelectedItemPosition();MonitorService.scale=scale.getSelectedItemPosition();MonitorService.amount=amount.getProgress();MonitorService.speed=speed.getProgress();MonitorService.humanize=humanize.getProgress();MonitorService.flex=flex.getProgress();MonitorService.vibrato=vibrato.getProgress();MonitorService.classic=classic.isChecked();MonitorService.comp=comp.getProgress();MonitorService.space=space.getProgress();MonitorService.echo=echo.getProgress();MonitorService.tone=tone.getProgress()-100;MonitorService.gain=gain.getProgress();MonitorService.bpm=bpm.getProgress()+50;MonitorService.tempoSync=tempoSync.isChecked();MonitorService.duck=duck.getProgress();MonitorService.warmth=warmth.getProgress();MonitorService.applySettings();if(values!=null)values.setText("Correction "+MonitorService.amount+"% · Retune "+MonitorService.speed+" ms · Humanize "+MonitorService.humanize+"% · Comp "+MonitorService.comp+"% · Space "+MonitorService.space+"% · Echo "+MonitorService.echo+"% · "+(MonitorService.tempoSync?MonitorService.bpm+" BPM":"Free delay"));}
- private void updateStatus(){boolean b=busy();input.setEnabled(!b);output.setEnabled(!b);channel.setEnabled(!b);buffer.setEnabled(!b);mix.setEnabled(!b);start.setEnabled(!b);status.setText(MonitorService.status);if(++tickCount%6==0)stats.setText(MonitorService.running?MonitorService.nativeStats():"");if(scope!=null)scope.update(MonitorService.running?MonitorService.nativeMeter():null,MonitorService.key,MonitorService.scale);}
+ private void updateStatus(){if(projectsPanel!=null)projectsPanel.update();boolean b=busy();input.setEnabled(!b);output.setEnabled(!b);channel.setEnabled(!b);buffer.setEnabled(!b);mix.setEnabled(!b);start.setEnabled(!b);status.setText(MonitorService.status);if(++tickCount%6==0)stats.setText(MonitorService.running?MonitorService.nativeStats():"");if(scope!=null)scope.update(MonitorService.running?MonitorService.nativeMeter():null,MonitorService.key,MonitorService.scale);}
  private SeekBar knob(LinearLayout l,String label,int max,int value){TextView t=StudioUi.label(this,label,13,StudioUi.FG);l.addView(t);SeekBar s=new SeekBar(this);s.setMax(max);s.setProgress(value);s.setProgressTintList(ColorStateList.valueOf(0xffa78bfa));s.setThumbTintList(ColorStateList.valueOf(0xffc4b5fd));l.addView(s);return s;}
  private void section(LinearLayout l,String name){TextView t=new TextView(this);t.setText(name);t.setTextSize(13);t.setTextColor(0xffc4b5fd);t.setPadding(0,20,0,8);l.addView(t);}
  private void preset(int index){int[] p=VocalPresets.VALUES[index];MonitorService.presetIndex=index;updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);duck.setProgress(VocalPresets.DUCK[index]);warmth.setProgress(VocalPresets.WARMTH[index]);tune.setChecked(true);updating=false;applyTune();showPreset();}
@@ -57,12 +58,13 @@ public class MainActivity extends Activity {
   LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(StudioUi.BG);setContentView(shell);
   LinearLayout header=StudioUi.panel(this);shell.addView(header);
   TextView brand=StudioUi.label(this,"AUTOTUNE",27,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);header.addView(brand);
-  header.addView(StudioUi.label(this,"MOBILE  /  STUDIO EDITION  ·  A8.1",11,StudioUi.ACC));
+  header.addView(StudioUi.label(this,"MOBILE  /  STUDIO DAW  ·  A9",11,StudioUi.ACC));
   LinearLayout transport=StudioUi.row(this);header.addView(transport);
   start=StudioUi.button(this,"▶  Monitoring",true);StudioUi.weighted(transport,start);start.setOnClickListener(v->start());
   Button stop=StudioUi.button(this,"■  Arrêter",false);StudioUi.weighted(transport,stop);stop.setOnClickListener(v->{MonitorService.status="Monitoring arrêté";stopService(new Intent(this,MonitorService.class));updateStatus();});
   status=StudioUi.label(this,"",12,StudioUi.MUTED);header.addView(status);
   ScrollView sc=new ScrollView(this);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=StudioUi.dp(this,14);l.setPadding(pad,pad,pad,pad);sc.addView(l);
+  LinearLayout projectCard=StudioUi.panel(this);l.addView(projectCard);projectsPanel=new ProjectPanel(this);projectCard.addView(projectsPanel);StudioUi.gap(l,12);
   scope=new PitchScope(this);l.addView(scope,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,235)));StudioUi.gap(l,12);
   LinearLayout presets=StudioUi.panel(this);l.addView(presets);presets.addView(StudioUi.label(this,"01  /  VOCAL COLLECTION",11,StudioUi.ACC));
   presetTitle=StudioUi.label(this,"PERSONNALISÉ",20,StudioUi.FG);presets.addView(presetTitle);
@@ -125,6 +127,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
+  if(request==ProjectPanel.EXPORT){projectsPanel.result(result,data);return;}
   if(request!=20||result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=data.getData();detectedKey=null;applyKey.setEnabled(false);analyzeButton.setEnabled(false);keyResult.setText("Analyse hors ligne de l'instrumentale...");
   analysis.execute(()->{
@@ -135,5 +138,5 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){super.onResume();if(!busy())refresh();h.removeCallbacks(tick);h.post(tick);}
  @Override protected void onPause(){h.removeCallbacks(tick);super.onPause();}
- @Override protected void onDestroy(){h.removeCallbacks(tick);manager.unregisterAudioDeviceCallback(devices);analysis.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){h.removeCallbacks(tick);manager.unregisterAudioDeviceCallback(devices);analysis.shutdownNow();if(projectsPanel!=null)projectsPanel.close();super.onDestroy();}
 }

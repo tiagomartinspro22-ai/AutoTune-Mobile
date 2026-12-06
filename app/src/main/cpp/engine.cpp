@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "vocal_fx.hpp"
+#include "take_recorder.hpp"
 extern "C" {
 struct SkatoTelemetry {float hz,target_midi,cents_error,confidence,output_midi;};
 void* skato_create(uint32_t rate);
@@ -34,6 +35,9 @@ std::atomic<int> classic{0},outputMidi100{-100},rateNow{48000};
 std::atomic<float> bpm{0},duck{0},warmth{0};
 std::atomic<float> comp{0},space{0},echo{0},tone{0};
 vocalfx::Rack rack;
+studio::Recorder recorder;
+std::array<studio::Frame,8192> capture{};
+std::string lastTake;
 std::array<float,8192> scratch{};
 void errorCallback(AAudioStream*,void*,aaudio_result_t e){ error.store(e); active.store(false); }
 aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t frames){
@@ -50,6 +54,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   if(!std::isfinite(x)) x=0.f;
   p=std::max(p,std::abs(x));
   mono[i]=x;
+  capture[i].raw=x;
  }
  SkatoTelemetry t{0,-1,0,0,-1};
  if(skato && n>0)skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),humanize.load(),flexTune.load(),vibrato.load(),classic.load(),&t);
@@ -57,8 +62,10 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
   auto y=rack.process(processed,fx);
+  capture[i].l=y.l;capture[i].r=y.r;
   dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
  }
+ if(recorder.recording()){for(int i=n;i<frames;i++)capture[i]={};recorder.push(capture.data(),frames,frames-n);}
  outputMidi100.store(std::isfinite(t.output_midi)?int(std::lround(t.output_midi*100)):-100);
  note.store(t.target_midi>=0?int(std::lround(t.target_midi)):-1);
  freq10.store(int(t.hz*10));cents10.store(int(t.cents_error*10));confidence.store(int(t.confidence*100));
@@ -69,6 +76,7 @@ void closeAll(){
  active.store(false);
  if(out){AAudioStream_requestStop(out);AAudioStream_close(out);out=nullptr;}
  if(in){AAudioStream_requestStop(in);AAudioStream_close(in);in=nullptr;}
+ if(recorder.pending())lastTake=recorder.stop();
  if(skato){skato_destroy(skato);skato=nullptr;}dspLatency=0;
 }
 aaudio_result_t openStream(AAudioStream** stream, bool output,int device,int rate,int count,bool exclusive){
@@ -138,3 +146,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",100.0*comp.load(),classic.load()?"Classic":"PSOLA",1000.0*dspLatency.load()/rate);
  return env->NewStringUTF(s);
 }
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecordStart(JNIEnv* env,jclass,jstring path){
+ std::lock_guard<std::mutex> lock(lifecycle);if(!active.load()||!path||recorder.pending())return JNI_FALSE;
+ const char* s=env->GetStringUTFChars(path,nullptr);if(!s)return JNI_FALSE;std::string dir(s);env->ReleaseStringUTFChars(path,s);lastTake.clear();return recorder.start(dir,rateNow.load())?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecordStop(JNIEnv* env,jclass){std::lock_guard<std::mutex> lock(lifecycle);if(recorder.pending())lastTake=recorder.stop();return env->NewStringUTF(lastTake.c_str());}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecording(JNIEnv*,jclass){return recorder.recording()?JNI_TRUE:JNI_FALSE;}

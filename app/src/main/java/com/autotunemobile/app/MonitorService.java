@@ -14,6 +14,9 @@ public class MonitorService extends Service {
  static native void nativeFx(float comp,float space,float echo,float tone,float bpm,float duck,float warmth);
  static native float[] nativeMeter();
  static native String nativeStats();
+ static native boolean nativeRecordStart(String path);
+ static native String nativeRecordStop();
+ static native boolean nativeRecording();
  static native boolean nativeIsActive();
  static boolean running=false, starting=false;
  static String status="Monitoring arrete";
