@@ -3,6 +3,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.os.*;
 import android.content.Intent;
+import android.net.Uri;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.content.pm.PackageManager;
 import android.media.*;
 import android.widget.*;
@@ -15,7 +19,10 @@ public class MainActivity extends Activity {
  private Switch tune,mix;
  private TextView status,stats;
  private SeekBar gain,amount,speed;
- private Button start;
+ private Button start,analyzeButton,applyKey;
+ private TextView keyResult;
+ private KeyEstimator.Result detectedKey;
+ private final ExecutorService analysis=Executors.newSingleThreadExecutor();
  private final Handler h=new Handler(Looper.getMainLooper());
  private final ArrayList<AudioDeviceInfo> ins=new ArrayList<>(),outs=new ArrayList<>();
  private boolean updating=false;
@@ -35,7 +42,7 @@ public class MainActivity extends Activity {
  private SeekBar knob(LinearLayout l,String label,int max,int value){TextView t=new TextView(this);t.setText(label);l.addView(t);SeekBar s=new SeekBar(this);s.setMax(max);s.setProgress(value);l.addView(s);return s;}
  @Override public void onCreate(Bundle b){super.onCreate(b);manager=(AudioManager)getSystemService(AUDIO_SERVICE);updating=true;
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,pad,pad,pad);sc.addView(l);setContentView(sc);
-  TextView title=new TextView(this);title.setText("AutoTune Mobile | Alpha 3");title.setTextSize(25);l.addView(title);
+  TextView title=new TextView(this);title.setText("AutoTune Mobile | Alpha 4");title.setTextSize(25);l.addView(title);
   TextView help=new TextView(this);help.setText("Casque a faible volume. Couper le retour direct de la carte. Le service reste actif en arriere-plan; arreter via la notification.");l.addView(help);
   input=spinner(l,"Entree USB");output=spinner(l,"Sortie USB");channel=spinner(l,"Canal micro","1","2");channel.setSelection(MonitorService.channel);buffer=spinner(l,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
   mix=new Switch(this);mix.setText("Mode partage (YouTube / autres apps)");mix.setChecked(MonitorService.mix);l.addView(mix);
@@ -44,6 +51,11 @@ public class MainActivity extends Activity {
   tune=new Switch(this);tune.setText("Correction vocale naturelle (experimental)");tune.setChecked(MonitorService.tune);l.addView(tune);
   key=spinner(l,"Tonalite (si connue)","C","C#","D","D#","E","F","F#","G","G#","A","A#","B");key.setSelection(MonitorService.key);
   scale=spinner(l,"Gamme","Chromatique (note proche)","Majeure","Mineure naturelle");scale.setSelection(MonitorService.scale);
+  analyzeButton=new Button(this);analyzeButton.setText("Auto-Key : choisir une instrumentale");l.addView(analyzeButton);
+  keyResult=new TextView(this);keyResult.setText("Importer une instru MP3, WAV, M4A ou autre audio compatible. La tonalite reste manuelle tant que tu ne confirmes pas.");l.addView(keyResult);
+  applyKey=new Button(this);applyKey.setText("Appliquer la tonalite proposee");applyKey.setEnabled(false);l.addView(applyKey);
+  analyzeButton.setOnClickListener(v->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,20);});
+  applyKey.setOnClickListener(v->{if(detectedKey!=null){key.setSelection(detectedKey.key);scale.setSelection(detectedKey.mode);applyTune();}});
   amount=knob(l,"Intensite correction 0-100 %",100,MonitorService.amount);
   speed=knob(l,"Lissage 10-200 ms (65 ms initial; pas la latence)",190,MonitorService.speed-10);
   TextView cl=new TextView(this);cl.setText("Compression : OFF");l.addView(cl);
@@ -66,7 +78,17 @@ public class MainActivity extends Activity {
   try{startForegroundService(i);}catch(RuntimeException ex){MonitorService.starting=false;MonitorService.status="Erreur : "+ex.getMessage();}
   updateStatus();
  }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=20||result!=RESULT_OK||data==null||data.getData()==null)return;
+  Uri uri=data.getData();detectedKey=null;applyKey.setEnabled(false);analyzeButton.setEnabled(false);keyResult.setText("Analyse hors ligne de l'instrumentale...");
+  analysis.execute(()->{
+   try{KeyEstimator.Result r=InstrumentalAnalyzer.analyze(getApplicationContext(),uri);
+    runOnUiThread(()->{if(isDestroyed())return;detectedKey=r;analyzeButton.setEnabled(true);applyKey.setEnabled(r.windows>=12);keyResult.setText(String.format(Locale.FR,"%s : %s | Alternative : %s\nScore %.2f / marge %.2f. %s",r.usable()?"Tonalite probable":"Tonalite incertaine",r.name(),r.alternate(),r.score,r.margin,r.windows<12?"Audio insuffisant.":r.usable()?"Ecouter puis appliquer.":"Verifier avant d'appliquer."));});
+   }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;analyzeButton.setEnabled(true);keyResult.setText("Analyse impossible : "+e.getMessage());});}
+  });
+ }
  @Override protected void onResume(){super.onResume();if(!busy())refresh();h.removeCallbacks(tick);h.post(tick);}
  @Override protected void onPause(){h.removeCallbacks(tick);super.onPause();}
- @Override protected void onDestroy(){h.removeCallbacks(tick);manager.unregisterAudioDeviceCallback(devices);super.onDestroy();}
+ @Override protected void onDestroy(){h.removeCallbacks(tick);manager.unregisterAudioDeviceCallback(devices);analysis.shutdownNow();super.onDestroy();}
 }

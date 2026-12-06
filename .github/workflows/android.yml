@@ -26,11 +26,13 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Instrumental key smoke tests
+        run: javac -d /tmp/keytest app/src/main/java/com/autotunemobile/app/KeyEstimator.java tests/KeyEstimatorTest.java && java -cp /tmp/keytest com.autotunemobile.app.KeyEstimatorTest
       - name: Native pitch smoke tests
         run: g++ -std=c++17 -O2 -Wall -Wextra tests/pitch_test.cpp -o /tmp/pitch_test && /tmp/pitch_test
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha3-preview
+          name: AutoTune-Mobile-Alpha4-preview
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
