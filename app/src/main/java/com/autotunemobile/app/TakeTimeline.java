@@ -22,6 +22,7 @@ final class TakeTimeline extends View {
  void setClips(List<Clip> c,int sel){clips=new ArrayList<>(c);selected=sel;requestLayout();invalidate();}
  void beginLive(String name,float offset,int row){liveRow=row;livePeaks.clear();live=new Clip(name,0,new float[0],offset);followPosition(offset);requestLayout();invalidate();}
  void updateLive(float seconds,float peak){if(live==null)return;if(livePeaks.size()<45000)livePeaks.add(Math.max(0,Math.min(1,peak)));float[] a=new float[livePeaks.size()];for(int i=0;i<a.length;i++)a[i]=livePeaks.get(i);live=new Clip(live.name,seconds,a,live.offset);followPosition(live.offset+seconds);invalidate();}
+ Clip snapshotLive(){return live==null?null:new Clip("Voix traitée",live.seconds,live.peaks.clone(),live.offset);}
  void endLive(){liveRow=-1;live=null;livePeaks.clear();requestLayout();invalidate();}
  private List<Clip> visibleClips(){ArrayList<Clip> all=new ArrayList<>(clips);if(live!=null&&liveRow<0)all.add(live);return all;}
  void setSelection(int i){if(selected!=i){selected=i;invalidate();}}

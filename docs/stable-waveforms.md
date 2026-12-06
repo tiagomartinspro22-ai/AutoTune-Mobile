@@ -1,0 +1,2 @@
+# A10.5
+Keep a snapshot of the live waveform at REC stop and use it as an immediate cached clip; replace with finalized WAV peaks when ready. Punch overlay stays until revision published; preserve unchanged cached lanes and lane order within the session. No audio DSP or file content changes. Preview splice tested on host; actual Android transition needs device confirmation. Project exit blocked while punch finalizes.
