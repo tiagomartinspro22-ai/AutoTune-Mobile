@@ -1,0 +1,4 @@
+# Virtual microphone — feasibility, not implemented
+Ordinary Android apps cannot expose an arbitrary system microphone or capture the same microphone concurrently with another ordinary app. Audio input sharing policy: https://developer.android.com/media/platform/sharing-audio-input
+Shizuku/ADB shell does not by itself establish a privileged audio HAL or a supported injection API. No claim of BandLab compatibility. Investigate manufacturer-supported audio routing or an explicitly authorized system-level extension, only after confirming device access. No root or system modification is performed by this project.
+Fallback: record processed and raw WAV in AutoTune Mobile (future), then import into BandLab, or use an external hardware routing solution. A supported BandLab integration would be preferable if available.

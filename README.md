@@ -1,7 +1,6 @@
-# AutoTune Mobile — Alpha 1
-
-Independent offline Android vocal processing project. Reference device: Honor Magic V5 and PreSonus AudioBox GO.
-This alpha is a USB monitoring diagnostic, not yet a pitch corrector. Uses native AAudio directly on API 28+, with exclusive/low-latency requests and shared fallback. No external DSP dependency.
-Select USB input/output, mic channel, buffer bursts and start with headphone volume low. Disable hardware direct monitoring (turn AudioBox GO mix toward playback) to assess software monitoring alone. Do not connect loudspeakers or make acoustic feedback loops.
-Displays actual routes, sample rate, buffer durations, xruns, short reads and peak. Buffer durations are NOT round-trip latency. Measure physical loopback with suitable line-level equipment before claiming <10 ms. Stop if noise or dropouts. No BandLab integration yet.
-Build with Gradle 8.9, JDK 17, Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. CI publishes debug APK artifact when successful. Hardware validation pending.
+# AutoTune Mobile — Alpha 2 preview
+Android USB monitoring with experimental monophonic pitch correction; not Antares or a finished studio effect. Native AAudio, ARM64. Reference: Honor Magic V5 + PreSonus AudioBox GO.
+Compression is disabled (no compressor implemented). Output safety clamp remains. Pitch detection: downsampled YIN-style periodicity, confidence gate, nearest chromatic or manually chosen major/minor scale note, hysteresis, 15-cent deadband and adjustable correction smoothing. No automatic song-key inference. Experimental dual-delay pitch shifter can introduce artifacts and adds time-varying delay up to roughly 12 ms; no validated formant preservation. Correction starts OFF for baseline USB monitoring. No voice recording or virtual microphone yet.
+Test with headphones at low volume and hardware direct monitoring off. Select USB routes, start monitoring, compare correction OFF/ON. Buffer durations are NOT round-trip latency. Measure external loopback and listen for artifacts before claiming studio quality or <10ms. Native smoke tests run in CI; hardware untested.
+Build: JDK17, Gradle8.9, Android SDK35, NDK27.2.12479018, CMake3.22.1.
+Virtual mic research: docs/virtual-mic.md.

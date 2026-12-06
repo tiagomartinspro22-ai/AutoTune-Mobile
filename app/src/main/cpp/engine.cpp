@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <mutex>
+#include "pitch.hpp"
 
 namespace {
 std::mutex lifecycle;
@@ -14,6 +15,10 @@ std::atomic<bool> active{false};
 std::atomic<int> error{0}, shortReads{0}, peak{0};
 std::atomic<float> gain{0.25f};
 int channels=1, selected=0;
+vocal::Processor pitch;
+std::atomic<bool> tuning{false};
+std::atomic<int> key{0},mode{0},note{-1},freq10{0},cents10{0},confidence{0};
+std::atomic<float> strength{.65f},speedMs{65.f};
 std::array<float,8192> scratch{};
 void errorCallback(AAudioStream*,void*,aaudio_result_t e){ error.store(e); active.store(false); }
 aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t frames){
@@ -29,9 +34,11 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   float x=scratch[i*channels+selected];
   if(!std::isfinite(x)) x=0.f;
   p=std::max(p,std::abs(x));
-  float y=std::clamp(x*g,-0.95f,0.95f);
+  float processed=pitch.process(x,tuning.load(),strength.load(),key.load(),mode.load(),speedMs.load());
+  float y=std::clamp(processed*g,-0.95f,0.95f);
   dst[2*i]=dst[2*i+1]=y;
  }
+ note.store(pitch.target);freq10.store(int(pitch.reading.frequency*10));cents10.store(int(pitch.cents*10));confidence.store(int(pitch.reading.confidence*100));
  peak.store(static_cast<int>(std::min(p,1.f)*1000));
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
@@ -73,6 +80,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MainActivity_na
  return fail("Format incompatible",AAUDIO_ERROR_INVALID_FORMAT);
  if(AAudioStream_getDeviceId(in)!=inputId || AAudioStream_getDeviceId(out)!=outputId) return fail("Route USB non obtenue",AAUDIO_ERROR_UNAVAILABLE);
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
+ pitch.reset(rate);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -80,12 +88,19 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MainActivity_na
 }
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MainActivity_nativeStop(JNIEnv*,jobject){std::lock_guard<std::mutex> lock(lifecycle);closeAll();}
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MainActivity_nativeGain(JNIEnv*,jobject,jfloat value){gain.store(std::clamp(value,0.f,1.f));}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MainActivity_nativeTune(JNIEnv*,jobject,jboolean on,jint k,jint m,jfloat amount,jfloat speed){
+ tuning.store(on);key.store(std::clamp(int(k),0,11));mode.store(std::clamp(int(m),0,2));strength.store(std::clamp(amount,0.f,1.f));speedMs.store(std::clamp(speed,10.f,200.f));
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MainActivity_nativeStats(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(lifecycle);
- char s[700];
+ char s[1000];
+ const char* names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+ int target=note.load();
+ char targetName[24]="--";
+ if(target>=0)snprintf(targetName,sizeof(targetName),"%s%d",names[target%12],target/12-1);
  if(!in||!out) return env->NewStringUTF("Arrete");
  int rate=AAudioStream_getSampleRate(out),b=AAudioStream_getBufferSizeInFrames(out),ib=AAudioStream_getBufferSizeInFrames(in);
- snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour",
- active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0);
+ snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression OFF",
+ active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (experimental)":"OFF");
  return env->NewStringUTF(s);
 }

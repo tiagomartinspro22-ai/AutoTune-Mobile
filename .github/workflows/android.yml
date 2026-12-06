@@ -26,9 +26,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Native pitch smoke tests
+        run: g++ -std=c++17 -O2 -Wall -Wextra tests/pitch_test.cpp -o /tmp/pitch_test && /tmp/pitch_test
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha1
+          name: AutoTune-Mobile-Alpha2-preview
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
