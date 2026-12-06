@@ -4,8 +4,8 @@ use rtrb::Consumer;
 
 #[repr(C)]
 #[derive(Clone,Copy)]
-pub struct Telemetry { hz:f32, target_midi:f32, cents_error:f32, confidence:f32 }
-fn empty()->Telemetry {Telemetry{hz:0.0,target_midi:-1.0,cents_error:0.0,confidence:0.0}}
+pub struct Telemetry { hz:f32, target_midi:f32, cents_error:f32, confidence:f32, output_midi:f32 }
+fn empty()->Telemetry {Telemetry{hz:0.0,target_midi:-1.0,cents_error:0.0,confidence:0.0,output_midi:-1.0}}
 pub struct MobileEngine { engine:Engine, rx:Option<Consumer<PitchFrame>>, settings:Settings, enabled:bool, fade:usize, latest:Telemetry }
 
 #[unsafe(no_mangle)]
@@ -44,7 +44,7 @@ pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize
     for block in buf.chunks_mut(4096){p.engine.process(&mut[block],&[]);}
     let fade_len=(p.engine.config().sample_rate*0.008) as usize;
     for x in buf.iter_mut(){if p.fade<fade_len{*x*=p.fade as f32/fade_len.max(1) as f32;p.fade+=1;}}
-    if let Some(rx)=p.rx.as_mut(){while let Ok(f)=rx.pop(){p.latest=if f.detected>0.0&&f.target>0.0{Telemetry{hz:cents_to_hz(f.detected),target_midi:f.target/100.0,cents_error:f.target-f.detected,confidence:f.confidence}}else{empty()};}}
+    if let Some(rx)=p.rx.as_mut(){while let Ok(f)=rx.pop(){p.latest=if f.detected>0.0&&f.target>0.0{Telemetry{hz:cents_to_hz(f.detected),target_midi:f.target/100.0,cents_error:f.target-f.detected,confidence:f.confidence,output_midi:if f.output>0.0{f.output/100.0}else{-1.0}}}else{empty()};}}
     if let Some(t)=unsafe{telemetry.as_mut()}{*t=p.latest;}
 }
 #[cfg(test)]

@@ -19,7 +19,12 @@ public class MainActivity extends Activity {
  private Spinner input,output,channel,buffer,key,scale;
  private Switch tune,mix;
  private TextView status,stats;
- private SeekBar gain,amount,speed,humanize,flex,vibrato,comp,space,echo,tone;
+ private SeekBar gain,amount,speed,humanize,flex,vibrato,comp,space,echo,tone,bpm,duck,warmth;
+ private Switch tempoSync;
+ private PitchScope scope;
+ private Button[] presetCards;
+ private TextView presetTitle;
+ private int tickCount=0;
  private Switch classic;
  private TextView values;
  private Button start,analyzeButton,applyKey;
@@ -30,65 +35,83 @@ public class MainActivity extends Activity {
  private final ArrayList<AudioDeviceInfo> ins=new ArrayList<>(),outs=new ArrayList<>();
  private boolean updating=false;
  private boolean busy(){return MonitorService.running||MonitorService.starting;}
- private final Runnable tick=new Runnable(){public void run(){updateStatus();h.postDelayed(this,500);}};
+ private final Runnable tick=new Runnable(){public void run(){updateStatus();h.postDelayed(this,80);}};
  private final AudioDeviceCallback devices=new AudioDeviceCallback(){
   @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d){if(!busy())refresh();}
   @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d){if(!busy())refresh();}
  };
  private boolean usb(AudioDeviceInfo d){int t=d.getType();return t==AudioDeviceInfo.TYPE_USB_DEVICE||t==AudioDeviceInfo.TYPE_USB_HEADSET||t==AudioDeviceInfo.TYPE_USB_ACCESSORY;}
- private Spinner spinner(LinearLayout l,String label,String... values){TextView t=new TextView(this);t.setText(label);l.addView(t);Spinner s=new Spinner(this);l.addView(s);adapter(s,values);return s;}
+ private Spinner spinner(LinearLayout l,String label,String... values){TextView t=StudioUi.label(this,label,12,StudioUi.MUTED);l.addView(t);Spinner s=new Spinner(this);l.addView(s);adapter(s,values);return s;}
  private void adapter(Spinner s,String[] a){ArrayAdapter<String> x=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,a);x.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(x);}
  private void fill(Spinner s,ArrayList<AudioDeviceInfo> list,int flags,int id){list.clear();ArrayList<String> names=new ArrayList<>();int select=0;for(AudioDeviceInfo d:manager.getDevices(flags))if(usb(d)){if(d.getId()==id)select=list.size();list.add(d);names.add(d.getProductName()+" #"+d.getId());}if(names.isEmpty())names.add("Aucun appareil USB");adapter(s,names.toArray(new String[0]));s.setSelection(select);}
  private void refresh(){fill(input,ins,AudioManager.GET_DEVICES_INPUTS,MonitorService.inputId);fill(output,outs,AudioManager.GET_DEVICES_OUTPUTS,MonitorService.outputId);}
- private void applyTune(){if(updating)return;MonitorService.tune=tune.isChecked();MonitorService.key=key.getSelectedItemPosition();MonitorService.scale=scale.getSelectedItemPosition();MonitorService.amount=amount.getProgress();MonitorService.speed=speed.getProgress();MonitorService.humanize=humanize.getProgress();MonitorService.flex=flex.getProgress();MonitorService.vibrato=vibrato.getProgress();MonitorService.classic=classic.isChecked();MonitorService.comp=comp.getProgress();MonitorService.space=space.getProgress();MonitorService.echo=echo.getProgress();MonitorService.tone=tone.getProgress()-100;MonitorService.gain=gain.getProgress();MonitorService.applySettings();if(values!=null)values.setText("Correction "+MonitorService.amount+"% · Retune "+MonitorService.speed+" ms · Humanize "+MonitorService.humanize+"% · Comp "+MonitorService.comp+"% · Space "+MonitorService.space+"% · Echo "+MonitorService.echo+"%");}
- private void updateStatus(){boolean b=busy();input.setEnabled(!b);output.setEnabled(!b);channel.setEnabled(!b);buffer.setEnabled(!b);mix.setEnabled(!b);start.setEnabled(!b);status.setText(MonitorService.status);stats.setText(MonitorService.running?MonitorService.nativeStats():"");}
- private SeekBar knob(LinearLayout l,String label,int max,int value){TextView t=new TextView(this);t.setText(label);l.addView(t);SeekBar s=new SeekBar(this);s.setMax(max);s.setProgress(value);s.setProgressTintList(ColorStateList.valueOf(0xffa78bfa));s.setThumbTintList(ColorStateList.valueOf(0xffc4b5fd));l.addView(s);return s;}
+ private void applyTune(){if(updating||warmth==null)return;MonitorService.tune=tune.isChecked();MonitorService.key=key.getSelectedItemPosition();MonitorService.scale=scale.getSelectedItemPosition();MonitorService.amount=amount.getProgress();MonitorService.speed=speed.getProgress();MonitorService.humanize=humanize.getProgress();MonitorService.flex=flex.getProgress();MonitorService.vibrato=vibrato.getProgress();MonitorService.classic=classic.isChecked();MonitorService.comp=comp.getProgress();MonitorService.space=space.getProgress();MonitorService.echo=echo.getProgress();MonitorService.tone=tone.getProgress()-100;MonitorService.gain=gain.getProgress();MonitorService.bpm=bpm.getProgress()+50;MonitorService.tempoSync=tempoSync.isChecked();MonitorService.duck=duck.getProgress();MonitorService.warmth=warmth.getProgress();MonitorService.applySettings();if(values!=null)values.setText("Correction "+MonitorService.amount+"% · Retune "+MonitorService.speed+" ms · Humanize "+MonitorService.humanize+"% · Comp "+MonitorService.comp+"% · Space "+MonitorService.space+"% · Echo "+MonitorService.echo+"% · "+(MonitorService.tempoSync?MonitorService.bpm+" BPM":"Free delay"));}
+ private void updateStatus(){boolean b=busy();input.setEnabled(!b);output.setEnabled(!b);channel.setEnabled(!b);buffer.setEnabled(!b);mix.setEnabled(!b);start.setEnabled(!b);status.setText(MonitorService.status);if(++tickCount%6==0)stats.setText(MonitorService.running?MonitorService.nativeStats():"");if(scope!=null)scope.update(MonitorService.running?MonitorService.nativeMeter():null,MonitorService.key,MonitorService.scale);}
+ private SeekBar knob(LinearLayout l,String label,int max,int value){TextView t=StudioUi.label(this,label,13,StudioUi.FG);l.addView(t);SeekBar s=new SeekBar(this);s.setMax(max);s.setProgress(value);s.setProgressTintList(ColorStateList.valueOf(0xffa78bfa));s.setThumbTintList(ColorStateList.valueOf(0xffc4b5fd));l.addView(s);return s;}
  private void section(LinearLayout l,String name){TextView t=new TextView(this);t.setText(name);t.setTextSize(13);t.setTextColor(0xffc4b5fd);t.setPadding(0,20,0,8);l.addView(t);}
- private void preset(int[] p){updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);tune.setChecked(true);updating=false;applyTune();}
+ private void preset(int index){int[] p=VocalPresets.VALUES[index];MonitorService.presetIndex=index;updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);duck.setProgress(index<3?0:35);warmth.setProgress(index<3?0:index==5||index==7?22:12);tune.setChecked(true);updating=false;applyTune();showPreset();}
+ private void showPreset(){if(presetCards==null)return;for(int i=0;i<presetCards.length;i++)StudioUi.styleButton(presetCards[i],i==MonitorService.presetIndex);if(presetTitle!=null)presetTitle.setText(MonitorService.presetIndex<0?"PERSONNALISÉ":VocalPresets.NAMES[MonitorService.presetIndex]);}
+ private LinearLayout fold(LinearLayout root,String title,boolean open){Button toggle=StudioUi.button(this,title+(open?"  −":"  +"),false);root.addView(toggle);LinearLayout panel=StudioUi.panel(this);root.addView(panel);panel.setVisibility(open?View.VISIBLE:View.GONE);toggle.setOnClickListener(v->{boolean show=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(show?View.VISIBLE:View.GONE);toggle.setText(title+(show?"  −":"  +"));});StudioUi.gap(root,10);return panel;}
  @Override public void onCreate(Bundle b){super.onCreate(b);manager=(AudioManager)getSystemService(AUDIO_SERVICE);updating=true;
-  ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,pad,pad,pad);l.setBackgroundColor(0xff101019);sc.addView(l);setContentView(sc);
-  TextView title=new TextView(this);title.setText("AUTOTUNE MOBILE · A7");title.setTextSize(28);title.setTextColor(0xffe9e2ff);l.addView(title);
-  TextView help=new TextView(this);help.setText("Casque a faible volume. Couper le retour direct de la carte. Le service reste actif en arriere-plan; arreter via la notification.");l.addView(help);
-  section(l,"01  /  AUDIO USB · LIVE");
-  input=spinner(l,"Entree USB");output=spinner(l,"Sortie USB");channel=spinner(l,"Canal micro","1","2");channel.setSelection(MonitorService.channel);buffer=spinner(l,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
-  mix=new Switch(this);mix.setText("Mode partage (YouTube / autres apps)");mix.setChecked(MonitorService.mix);l.addView(mix);
-  Button refresh=new Button(this);refresh.setText("Detecter la carte USB");l.addView(refresh);refresh.setOnClickListener(v->{if(!busy())refresh();});
-  gain=knob(l,"Gain monitoring (0-100 %)",100,MonitorService.gain);
-  section(l,"02  /  PITCH CORRECTION");
-  tune=new Switch(this);tune.setText("Activer la correction Skatotune");tune.setChecked(MonitorService.tune);l.addView(tune);
-  key=spinner(l,"Tonalite (si connue)","C","C#","D","D#","E","F","F#","G","G#","A","A#","B");key.setSelection(MonitorService.key);
-  scale=spinner(l,"Gamme","Chromatique (note proche)","Majeure","Mineure naturelle");scale.setSelection(MonitorService.scale);
-  analyzeButton=new Button(this);analyzeButton.setText("Auto-Key : choisir une instrumentale");l.addView(analyzeButton);
-  keyResult=new TextView(this);keyResult.setText("Importer une instru MP3, WAV, M4A ou autre audio compatible. La tonalite reste manuelle tant que tu ne confirmes pas.");l.addView(keyResult);
-  applyKey=new Button(this);applyKey.setText("Appliquer la tonalite proposee");applyKey.setEnabled(false);l.addView(applyKey);
+  getWindow().setStatusBarColor(StudioUi.BG);getWindow().setNavigationBarColor(StudioUi.BG);
+  LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(StudioUi.BG);setContentView(shell);
+  LinearLayout header=StudioUi.panel(this);shell.addView(header);
+  TextView brand=StudioUi.label(this,"AUTOTUNE",27,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);header.addView(brand);
+  header.addView(StudioUi.label(this,"MOBILE  /  STUDIO EDITION  ·  A8",11,StudioUi.ACC));
+  LinearLayout transport=StudioUi.row(this);header.addView(transport);
+  start=StudioUi.button(this,"▶  Monitoring",true);StudioUi.weighted(transport,start);start.setOnClickListener(v->start());
+  Button stop=StudioUi.button(this,"■  Arrêter",false);StudioUi.weighted(transport,stop);stop.setOnClickListener(v->{MonitorService.status="Monitoring arrêté";stopService(new Intent(this,MonitorService.class));updateStatus();});
+  status=StudioUi.label(this,"",12,StudioUi.MUTED);header.addView(status);
+  ScrollView sc=new ScrollView(this);shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=StudioUi.dp(this,14);l.setPadding(pad,pad,pad,pad);sc.addView(l);
+  scope=new PitchScope(this);l.addView(scope,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,235)));StudioUi.gap(l,12);
+  LinearLayout presets=StudioUi.panel(this);l.addView(presets);presets.addView(StudioUi.label(this,"01  /  VOCAL COLLECTION",11,StudioUi.ACC));
+  presetTitle=StudioUi.label(this,"PERSONNALISÉ",20,StudioUi.FG);presets.addView(presetTitle);
+  presets.addView(StudioUi.label(this,"Inspirations artistiques · non officielles",11,StudioUi.MUTED));
+  String[] shortNames={"Natural","Melodic","Hard Tune","PNL · Air","Jul · Bright","Damso · Deep","Ninho · Clean","SCH · Dark","Travis · Wide","Weeknd · Smooth"};
+  presetCards=new Button[shortNames.length];int cols=getResources().getConfiguration().screenWidthDp>=600?3:2;
+  for(int i=0;i<shortNames.length;i+=cols){LinearLayout row=StudioUi.row(this);presets.addView(row);for(int k=0;k<cols;k++){int ix=i+k;if(ix>=shortNames.length){StudioUi.weighted(row,new View(this));continue;}Button card=StudioUi.button(this,shortNames[ix],false);presetCards[ix]=card;StudioUi.weighted(row,card);card.setOnClickListener(v->preset(ix));}}
+  StudioUi.gap(l,12);
+  LinearLayout pitch=StudioUi.panel(this);l.addView(pitch);pitch.addView(StudioUi.label(this,"02  /  PITCH ENGINE",11,StudioUi.ACC));
+  tune=new Switch(this);tune.setText("Correction Skatotune");tune.setChecked(MonitorService.tune);pitch.addView(tune);
+  key=spinner(pitch,"Tonalité","C","C#","D","D#","E","F","F#","G","G#","A","A#","B");key.setSelection(MonitorService.key);
+  scale=spinner(pitch,"Gamme","Chromatique","Majeure","Mineure naturelle");scale.setSelection(MonitorService.scale);
+  analyzeButton=StudioUi.button(this,"Analyser une instrumentale · Auto-Key",true);pitch.addView(analyzeButton);
+  keyResult=StudioUi.label(this,"Importer un fichier audio, puis confirmer la tonalité.",12,StudioUi.MUTED);pitch.addView(keyResult);
+  applyKey=StudioUi.button(this,"Appliquer la tonalité proposée",false);applyKey.setEnabled(false);pitch.addView(applyKey);
   analyzeButton.setOnClickListener(v->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,20);});
   applyKey.setOnClickListener(v->{if(detectedKey!=null){key.setSelection(detectedKey.key);scale.setSelection(detectedKey.mode);applyTune();}});
-  section(l,"03  /  PRESETS VOCALS");
-  String[] labels=VocalPresets.NAMES;
-  int[][] settings=VocalPresets.VALUES;
-  Spinner style=spinner(l,"Choisir une couleur vocale (inspiration, pas reproduction exacte)",labels);
-  Button use=new Button(this);use.setText("Appliquer le preset");l.addView(use);use.setOnClickListener(v->preset(settings[style.getSelectedItemPosition()]));
-  values=new TextView(this);values.setTextColor(0xffc4b5fd);l.addView(values);
-  amount=knob(l,"Correction 0–100 %",100,MonitorService.amount);
-  speed=knob(l,"Retune 0–200 ms (pas la latence)",200,MonitorService.speed);
-  humanize=knob(l,"Humanize",100,MonitorService.humanize);
-  flex=knob(l,"Flex-Tune",100,MonitorService.flex);
-  vibrato=knob(l,"Vibrato preserve",100,MonitorService.vibrato);
-  classic=new Switch(this);classic.setText("Classic (effet marque) / OFF = Natural PSOLA");classic.setChecked(MonitorService.classic);l.addView(classic);
-  section(l,"04  /  EFFETS · MIX VOCAL");
-  comp=knob(l,"Compression (0 = OFF)",100,MonitorService.comp);
-  space=knob(l,"Reverb stereo (0 = OFF)",100,MonitorService.space);
-  echo=knob(l,"Delay stereo (0 = OFF)",100,MonitorService.echo);
-  tone=knob(l,"Couleur EQ (gauche sombre / centre neutre / droite brillante)",200,MonitorService.tone+100);
-  Button dry=new Button(this);dry.setText("Couper tous les effets (garder correction)");l.addView(dry);dry.setOnClickListener(v->{updating=true;comp.setProgress(0);space.setProgress(0);echo.setProgress(0);tone.setProgress(100);updating=false;applyTune();});
+  values=StudioUi.label(this,"",11,StudioUi.ACC);pitch.addView(values);
+  amount=knob(pitch,"Intensité de correction",100,MonitorService.amount);
+  speed=knob(pitch,"Retune · 0–200 ms",200,MonitorService.speed);StudioUi.gap(l,10);
+  LinearLayout adv=fold(l,"Réglages vocaux avancés",false);
+  humanize=knob(adv,"Humanize",100,MonitorService.humanize);
+  flex=knob(adv,"Flex-Tune",100,MonitorService.flex);
+  vibrato=knob(adv,"Vibrato préservé",100,MonitorService.vibrato);
+  classic=new Switch(this);classic.setText("Classic / OFF = Natural PSOLA");classic.setChecked(MonitorService.classic);adv.addView(classic);
+  LinearLayout mixPanel=fold(l,"03  /  MIX VOCAL",true);
+  comp=knob(mixPanel,"Compression · 0 = OFF",100,MonitorService.comp);
+  space=knob(mixPanel,"Reverb stéréo",100,MonitorService.space);
+  echo=knob(mixPanel,"Delay stéréo",100,MonitorService.echo);
+  tone=knob(mixPanel,"EQ · sombre / neutre / brillant",200,MonitorService.tone+100);
+  warmth=knob(mixPanel,"Chaleur harmonique",100,MonitorService.warmth);
+  duck=knob(mixPanel,"Ducking des effets pendant le chant",100,MonitorService.duck);
+  tempoSync=new Switch(this);tempoSync.setText("Synchroniser le delay au tempo");tempoSync.setChecked(MonitorService.tempoSync);mixPanel.addView(tempoSync);
+  bpm=knob(mixPanel,"Tempo · 50–200 BPM",150,MonitorService.bpm-50);
+  Button dry=StudioUi.button(this,"Couper les effets · garder la correction",false);mixPanel.addView(dry);dry.setOnClickListener(v->{updating=true;comp.setProgress(0);space.setProgress(0);echo.setProgress(0);tone.setProgress(100);duck.setProgress(0);warmth.setProgress(0);updating=false;applyTune();});
+  LinearLayout usb=fold(l,"04  /  AUDIO USB & DIAGNOSTIC",false);
+  usb.addView(StudioUi.label(this,"Casque à faible volume. Retour direct de la carte coupé. Arrêt via la notification.",12,StudioUi.MUTED));
+  input=spinner(usb,"Entrée USB");output=spinner(usb,"Sortie USB");channel=spinner(usb,"Canal micro","1","2");channel.setSelection(MonitorService.channel);buffer=spinner(usb,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
+  mix=new Switch(this);mix.setText("Partage audio (YouTube / autres apps)");mix.setChecked(MonitorService.mix);usb.addView(mix);
+  Button refresh=StudioUi.button(this,"Détecter la carte USB",false);usb.addView(refresh);refresh.setOnClickListener(v->{if(!busy())refresh();});
+  gain=knob(usb,"Gain monitoring",100,MonitorService.gain);
+  stats=StudioUi.label(this,"",11,StudioUi.MUTED);stats.setTextIsSelectable(true);usb.addView(stats);
+  if(MonitorService.inputId<0){usb.setVisibility(View.VISIBLE);}
+  showPreset();
   tune.setOnCheckedChangeListener((v,on)->applyTune());
   AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyTune();}public void onNothingSelected(AdapterView<?> p){}};
   key.setOnItemSelectedListener(listen);scale.setOnItemSelectedListener(listen);
   SeekBar.OnSeekBarChangeListener knobs=new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){applyTune();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}};
-  amount.setOnSeekBarChangeListener(knobs);speed.setOnSeekBarChangeListener(knobs);gain.setOnSeekBarChangeListener(knobs);humanize.setOnSeekBarChangeListener(knobs);flex.setOnSeekBarChangeListener(knobs);vibrato.setOnSeekBarChangeListener(knobs);comp.setOnSeekBarChangeListener(knobs);space.setOnSeekBarChangeListener(knobs);echo.setOnSeekBarChangeListener(knobs);tone.setOnSeekBarChangeListener(knobs);classic.setOnCheckedChangeListener((v,on)->applyTune());
-  start=new Button(this);start.setText("Demarrer monitoring");l.addView(start);start.setOnClickListener(v->start());
-  Button stop=new Button(this);stop.setText("Arreter");l.addView(stop);stop.setOnClickListener(v->{MonitorService.status="Monitoring arrete";stopService(new Intent(this,MonitorService.class));updateStatus();});
-  status=new TextView(this);l.addView(status);stats=new TextView(this);stats.setTextIsSelectable(true);l.addView(stats);
+  amount.setOnSeekBarChangeListener(knobs);speed.setOnSeekBarChangeListener(knobs);gain.setOnSeekBarChangeListener(knobs);humanize.setOnSeekBarChangeListener(knobs);flex.setOnSeekBarChangeListener(knobs);vibrato.setOnSeekBarChangeListener(knobs);comp.setOnSeekBarChangeListener(knobs);space.setOnSeekBarChangeListener(knobs);echo.setOnSeekBarChangeListener(knobs);tone.setOnSeekBarChangeListener(knobs);warmth.setOnSeekBarChangeListener(knobs);duck.setOnSeekBarChangeListener(knobs);bpm.setOnSeekBarChangeListener(knobs);tempoSync.setOnCheckedChangeListener((v,on)->applyTune());classic.setOnCheckedChangeListener((v,on)->applyTune());
   refresh();manager.registerAudioDeviceCallback(devices,h);updating=false;applyTune();updateStatus();
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!busy())requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},2);
  }

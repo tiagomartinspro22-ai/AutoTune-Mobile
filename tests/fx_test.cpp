@@ -29,6 +29,9 @@ int main(int argc,char** argv){
   ++count;
  }
  assert(count==10);
+ // New optional effects: bounded and finite, with tempo changes and dry-path zero-delay.
+ r->reset(48000);
+ for(int i=0;i<144000;i++){auto y=r->process(i<48000?.25f*std::sin(i*.1f):0.f,{.5f,.5f,.5f,.2f,i<72000?90.f:140.f,.4f,.3f});assert(std::isfinite(y.l)&&std::isfinite(y.r)&&std::abs(y.l)<1.5f&&std::abs(y.r)<1.5f);}
  r->reset(48000);
  for(int i=0;i<240000;i++){auto y=r->process(i%100==0?.5f:0.f,{.7f,.8f,.8f,.5f});assert(std::isfinite(y.l)&&std::isfinite(y.r)&&std::abs(y.l)<2&&std::abs(y.r)<2);}
 }

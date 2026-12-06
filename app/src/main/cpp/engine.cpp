@@ -10,7 +10,7 @@
 #include <cstdint>
 #include "vocal_fx.hpp"
 extern "C" {
-struct SkatoTelemetry {float hz,target_midi,cents_error,confidence;};
+struct SkatoTelemetry {float hz,target_midi,cents_error,confidence,output_midi;};
 void* skato_create(uint32_t rate);
 void skato_destroy(void*);
 uint32_t skato_latency(const void*);
@@ -30,7 +30,8 @@ std::array<float,8192> mono{};
 std::atomic<bool> tuning{false};
 std::atomic<int> key{0},mode{0},note{-1},freq10{0},cents10{0},confidence{0};
 std::atomic<float> strength{1.f},speedMs{12.f},humanize{10.f},flexTune{0.f},vibrato{.65f};
-std::atomic<int> classic{0};
+std::atomic<int> classic{0},outputMidi100{-100},rateNow{48000};
+std::atomic<float> bpm{0},duck{0},warmth{0};
 std::atomic<float> comp{0},space{0},echo{0},tone{0};
 vocalfx::Rack rack;
 std::array<float,8192> scratch{};
@@ -50,14 +51,15 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   p=std::max(p,std::abs(x));
   mono[i]=x;
  }
- SkatoTelemetry t{0,-1,0,0};
+ SkatoTelemetry t{0,-1,0,0,-1};
  if(skato && n>0)skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),humanize.load(),flexTune.load(),vibrato.load(),classic.load(),&t);
- vocalfx::Params fx{comp.load(),space.load(),echo.load(),tone.load()};
+ vocalfx::Params fx{comp.load(),space.load(),echo.load(),tone.load(),bpm.load(),duck.load(),warmth.load()};
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
   auto y=rack.process(processed,fx);
   dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
  }
+ outputMidi100.store(std::isfinite(t.output_midi)?int(std::lround(t.output_midi*100)):-100);
  note.store(t.target_midi>=0?int(std::lround(t.target_midi)):-1);
  freq10.store(int(t.hz*10));cents10.store(int(t.cents_error*10));confidence.store(int(t.confidence*100));
  peak.store(static_cast<int>(std::min(p,1.f)*1000));
@@ -104,7 +106,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
  skato=skato_create(rate);
  if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
- rack.reset(rate);dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
+ rack.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -116,8 +118,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nat
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeTune(JNIEnv*,jobject,jboolean on,jint k,jint m,jfloat amount,jfloat speed,jfloat human,jfloat flex,jfloat vib,jboolean cl){
  tuning.store(on);key.store(std::clamp(int(k),0,11));mode.store(std::clamp(int(m),0,2));strength.store(std::clamp(amount,0.f,1.f));speedMs.store(std::clamp(speed,0.f,200.f));humanize.store(std::clamp(human,0.f,100.f));flexTune.store(std::clamp(flex,0.f,100.f));vibrato.store(std::clamp(vib,0.f,1.f));classic.store(cl?1:0);
 }
-extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeFx(JNIEnv*,jclass,jfloat c,jfloat s,jfloat d,jfloat t){
- comp.store(std::clamp(c,0.f,1.f));space.store(std::clamp(s,0.f,1.f));echo.store(std::clamp(d,0.f,1.f));tone.store(std::clamp(t,-1.f,1.f));
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeFx(JNIEnv*,jclass,jfloat c,jfloat s,jfloat d,jfloat t,jfloat tempo,jfloat du,jfloat wa){
+ comp.store(std::clamp(c,0.f,1.f));space.store(std::clamp(s,0.f,1.f));echo.store(std::clamp(d,0.f,1.f));tone.store(std::clamp(t,-1.f,1.f));bpm.store(std::clamp(tempo,0.f,200.f));duck.store(std::clamp(du,0.f,1.f));warmth.store(std::clamp(wa,0.f,1.f));
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_autotunemobile_app_MonitorService_nativeMeter(JNIEnv* env,jclass){
+ float a[]={freq10.load()/10.f,note.load()*1.f,outputMidi100.load()/100.f,confidence.load()/100.f,peak.load()/1000.f,1000.f*dspLatency.load()/std::max(1,rateNow.load())};
+ auto arr=env->NewFloatArray(6);if(arr)env->SetFloatArrayRegion(arr,0,6,a);return arr;
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStats(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(lifecycle);
