@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
   LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(StudioUi.BG);setContentView(shell);
   LinearLayout header=StudioUi.panel(this);shell.addView(header);
   TextView brand=StudioUi.label(this,"AUTOTUNE",27,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);header.addView(brand);
-  header.addView(StudioUi.label(this,"MOBILE  /  STUDIO DAW  ·  A9",11,StudioUi.ACC));
+  header.addView(StudioUi.label(this,"MOBILE  /  STUDIO DAW  ·  A9.1",11,StudioUi.ACC));
   LinearLayout transport=StudioUi.row(this);header.addView(transport);
   start=StudioUi.button(this,"▶  Monitoring",true);StudioUi.weighted(transport,start);start.setOnClickListener(v->start());
   Button stop=StudioUi.button(this,"■  Arrêter",false);StudioUi.weighted(transport,stop);stop.setOnClickListener(v->{MonitorService.status="Monitoring arrêté";stopService(new Intent(this,MonitorService.class));updateStatus();});
@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(request==ProjectPanel.EXPORT){projectsPanel.result(result,data);return;}
+  if(request==ProjectPanel.IMPORT){projectsPanel.importResult(result,data);return;}
   if(request!=20||result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=data.getData();detectedKey=null;applyKey.setEnabled(false);analyzeButton.setEnabled(false);keyResult.setText("Analyse hors ligne de l'instrumentale...");
   analysis.execute(()->{

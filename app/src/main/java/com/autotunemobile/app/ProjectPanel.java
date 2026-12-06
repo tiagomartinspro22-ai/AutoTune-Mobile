@@ -12,16 +12,17 @@ import java.util.concurrent.Executors;
 
 /** Local project browser and paired voice takes; not a multitrack mixer yet. */
 final class ProjectPanel extends LinearLayout {
- static final int EXPORT=41;
+ static final int EXPORT=41,IMPORT=42;
  private final Activity host;
  private final File root;
  private final Spinner projects,takes;
- private final Button record,stop,play,export,newProject;
+ private final Button record,stop,play,export,newProject,importWav;
  private final TextView message;
  private final EditText name;
  private final ArrayList<File> dirs=new ArrayList<>(),wavs=new ArrayList<>();
  private MediaPlayer player;
- private File exporting;
+ private File exporting,importProject;
+ private boolean importing=false;
  private boolean refreshing=false,wasRecording=false;
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  ProjectPanel(Activity c){
@@ -44,15 +45,29 @@ final class ProjectPanel extends LinearLayout {
   stop.setOnClickListener(v->{message.setText(MonitorService.nativeRecordStop());refreshTakes();update();});
   play.setOnClickListener(v->{if(player!=null){releasePlayer();return;}if(MonitorService.running){message.setText("Arrête le monitoring pour écouter la prise");return;}File w=selectedTake();if(w==null)return;try{player=new MediaPlayer();player.setDataSource(w.getAbsolutePath());player.setOnCompletionListener(mp->releasePlayer());player.setOnErrorListener((mp,a,b)->{releasePlayer();message.setText("Lecture impossible");return true;});player.setOnPreparedListener(mp->{if(player==mp){mp.start();play.setText("Pause / arrêt");}});player.prepareAsync();}catch(Exception e){releasePlayer();message.setText("Lecture impossible");}});
   export.setOnClickListener(v->{exporting=selectedTake();if(exporting==null)return;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,exporting.getParentFile().getName()+"_"+exporting.getName());host.startActivityForResult(i,EXPORT);});
+  importWav=StudioUi.button(c,"Importer une voix WAV externe (Graillon / autre)",false);addView(importWav);
+  importWav.setOnClickListener(v->{importProject=selectedProject();if(importProject==null||MonitorService.nativeRecording()||importing)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);host.startActivityForResult(i,IMPORT);});
   refresh(null);update();
  }
  private File selectedProject(){int i=projects.getSelectedItemPosition();return i>=0&&i<dirs.size()?dirs.get(i):null;}
  private File selectedTake(){int i=takes.getSelectedItemPosition();return i>=0&&i<wavs.size()?wavs.get(i):null;}
  private void adapter(Spinner s,ArrayList<String> labels){if(labels.isEmpty())labels.add("Aucun fichier");ArrayAdapter<String> a=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,labels);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);}
  private void refresh(File selected){refreshing=true;dirs.clear();File[] fs=root.listFiles(File::isDirectory);if(fs!=null){Arrays.sort(fs,Comparator.comparingLong(File::lastModified).reversed());dirs.addAll(Arrays.asList(fs));}ArrayList<String> a=new ArrayList<>();for(File d:dirs)a.add(d.getName());adapter(projects,a);if(selected!=null&&dirs.contains(selected))projects.setSelection(dirs.indexOf(selected));refreshing=false;refreshTakes();}
- private void refreshTakes(){wavs.clear();ArrayList<String> a=new ArrayList<>();File p=selectedProject();if(p!=null){File[] fs=p.listFiles(File::isDirectory);if(fs!=null){Arrays.sort(fs,Comparator.comparing(File::getName).reversed());for(File take:fs)for(String n:new String[]{"wet.wav","raw.wav"}){File w=new File(take,n);if(w.isFile()&&w.length()>44){wavs.add(w);a.add(take.getName()+" · "+(n.equals("wet.wav")?"Traitée":"Brute"));}}}}adapter(takes,a);}
- void update(){boolean rec=MonitorService.nativeRecording();if(wasRecording&&!rec){refreshTakes();String result=MonitorService.nativeRecordStop();if(!result.isEmpty())message.setText(result);}wasRecording=rec;record.setEnabled(MonitorService.running&&!rec&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!MonitorService.running&&selectedTake()!=null);export.setEnabled(!rec&&selectedTake()!=null);if(MonitorService.running&&player!=null)releasePlayer();}
+ private void refreshTakes(){wavs.clear();ArrayList<String> a=new ArrayList<>();File p=selectedProject();if(p!=null){File[] fs=p.listFiles(File::isDirectory);if(fs!=null){Arrays.sort(fs,Comparator.comparing(File::getName).reversed());for(File take:fs)for(String n:new String[]{"wet.wav","raw.wav","external.wav"}){File w=new File(take,n);if(w.isFile()&&w.length()>44){wavs.add(w);a.add(take.getName()+" · "+(n.equals("external.wav")?"Rendu externe":n.equals("wet.wav")?"Traitée":"Brute"));}}}}adapter(takes,a);}
+ void update(){boolean rec=MonitorService.nativeRecording();if(wasRecording&&!rec){refreshTakes();String result=MonitorService.nativeRecordStop();if(!result.isEmpty())message.setText(result);}wasRecording=rec;importWav.setEnabled(!rec&&!importing&&selectedProject()!=null);record.setEnabled(MonitorService.running&&!rec&&!importing&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!MonitorService.running&&selectedTake()!=null);export.setEnabled(!rec&&selectedTake()!=null);if(MonitorService.running&&player!=null)releasePlayer();}
  void result(int result,Intent data){if(result!=Activity.RESULT_OK||data==null||data.getData()==null||exporting==null)return;File src=exporting;Uri uri=data.getData();io.execute(()->{try(InputStream in=new FileInputStream(src);OutputStream out=host.getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Destination");byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1)out.write(b,0,n);host.runOnUiThread(()->message.setText("WAV exporté"));}catch(Exception ex){host.runOnUiThread(()->message.setText("Export impossible : "+ex.getMessage()));}});}
+ void importResult(int result,Intent data){
+  if(result!=Activity.RESULT_OK||data==null||data.getData()==null||importProject==null||importing||MonitorService.nativeRecording())return;
+  File project=importProject;Uri uri=data.getData();importing=true;message.setText("Import WAV…");update();
+  io.execute(()->{
+   File dir=new File(project,"externe_"+java.util.UUID.randomUUID());File tmp=new File(dir,"import.tmp"),dest=new File(dir,"external.wav");String error=null;
+   try{if(!dir.mkdir())throw new IOException("Dossier");try(InputStream in=host.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
+     if(in==null)throw new IOException("Source");byte[] b=new byte[32768];long total=0;int n;while((n=in.read(b))!=-1){total+=n;if(total>512L*1024*1024)throw new IOException("Limite 512 Mo");out.write(b,0,n);}
+    }WavImport.validate(tmp);if(!tmp.renameTo(dest))throw new IOException("Finalisation");
+   }catch(Exception e){tmp.delete();dest.delete();dir.delete();error=e.getMessage();}
+   final String failure=error;host.runOnUiThread(()->{importing=false;if(host.isDestroyed())return;refreshTakes();message.setText(failure==null?"WAV externe importé":"Import impossible : "+failure);update();});
+  });
+ }
  private void releasePlayer(){if(player!=null){player.release();player=null;}play.setText("Écouter");}
  void close(){releasePlayer();io.shutdown();}
 }
