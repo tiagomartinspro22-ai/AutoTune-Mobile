@@ -31,9 +31,13 @@ public class MonitorService extends Service {
  static boolean linkedTransition=true;
  static int bpm=120,duck=0,warmth=0,presetIndex=-1;
  private AudioManager manager;
+ private VirtualMicBridge bridge;
+ static boolean virtualMode=false;
+ static String virtualStatus="Inactif";
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable watchdog=new Runnable(){public void run(){
   if(running && !nativeIsActive()){finish("Flux audio interrompu : "+nativeStats());return;}
+  if(bridge!=null)virtualStatus=bridge.status();
   if(running)h.postDelayed(this,500);
  }};
  private final AudioDeviceCallback devices=new AudioDeviceCallback(){
@@ -53,6 +57,7 @@ public class MonitorService extends Service {
  @Override public int onStartCommand(Intent intent,int flags,int startId){
   if(intent==null || STOP.equals(intent.getAction())){finish("Monitoring arrete");return START_NOT_STICKY;}
   if(running)return START_NOT_STICKY;
+  virtualMode=intent.getBooleanExtra("virtual",false);
   try{
    if(Build.VERSION.SDK_INT>=29)startForeground(101,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
    else startForeground(101,notification());
@@ -65,11 +70,13 @@ public class MonitorService extends Service {
    if(!"OK".equals(r)){finish(r);return START_NOT_STICKY;}
    running=true;applySettings();
    status="Monitoring actif — casque uniquement";
+   if(virtualMode){try{bridge=new VirtualMicBridge(()->h.post(()->{if(virtualMode)finish("Micro virtuel déconnecté");}));bridge.start();virtualStatus="En attente ADB";}catch(java.io.IOException ex){finish("Pont virtuel indisponible : "+ex.getMessage());return START_NOT_STICKY;}}
    h.post(watchdog);
   }catch(RuntimeException ex){finish("Impossible de demarrer : "+ex.getMessage());}
   return START_NOT_STICKY;
  }
- private void finish(String message){status=message;starting=false;running=false;h.removeCallbacks(watchdog);nativeStop();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
- @Override public void onDestroy(){h.removeCallbacks(watchdog);manager.unregisterAudioDeviceCallback(devices);nativeStop();if(running)status="Monitoring arrete par Android";running=false;starting=false;super.onDestroy();}
+ private void stopBridge(){virtualMode=false;if(bridge!=null){bridge.close();bridge=null;}virtualStatus="Inactif";}
+ private void finish(String message){stopBridge();status=message;starting=false;running=false;h.removeCallbacks(watchdog);nativeStop();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+ @Override public void onDestroy(){stopBridge();h.removeCallbacks(watchdog);manager.unregisterAudioDeviceCallback(devices);nativeStop();if(running)status="Monitoring arrete par Android";running=false;starting=false;super.onDestroy();}
  @Override public IBinder onBind(Intent intent){return null;}
 }

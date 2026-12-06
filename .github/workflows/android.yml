@@ -50,11 +50,13 @@ jobs:
           java -cp /tmp/engtest com.autotunemobile.app.VocalEngineerTest
       - name: Test paired WAV recorder
         run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
+      - name: Test virtual microphone PCM transport
+        run: g++ -std=c++17 -O2 -Wall -Wextra tests/pcm_pipe_test.cpp -o /tmp/pcm_pipe_test && /tmp/pcm_pipe_test
       - name: Build pinned Skatotune DSP and test C ABI
         run: bash scripts/build-skato.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha9.9-Bottom-Panel
+          name: AutoTune-Mobile-Alpha9.10-Virtual-Mic-Lab
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

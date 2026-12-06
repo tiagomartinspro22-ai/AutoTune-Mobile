@@ -10,6 +10,7 @@
 #include <cstdint>
 #include "vocal_fx.hpp"
 #include "take_recorder.hpp"
+#include "pcm_pipe.hpp"
 extern "C" {
 struct SkatoTelemetry {float hz,target_midi,cents_error,confidence,output_midi;};
 void* skato_create_configured(uint32_t rate,int latency,int range);
@@ -39,6 +40,8 @@ std::atomic<float> bpm{0},duck{0},warmth{0};
 std::atomic<float> comp{0},space{0},echo{0},tone{0};
 vocalfx::Rack rack;
 studio::Recorder recorder;
+studio::PcmPipe virtualPcm;
+std::atomic<bool> virtualEnabled{false};
 std::array<studio::Frame,8192> capture{};
 std::string lastTake;
 std::array<float,8192> scratch{};
@@ -66,8 +69,10 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
   auto y=rack.process(processed,fx);
   capture[i].l=y.l;capture[i].r=y.r;
+  if(virtualEnabled.load(std::memory_order_relaxed))virtualPcm.push(y.l,y.r);
   dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
  }
+ if(virtualEnabled.load(std::memory_order_relaxed))for(int i=n;i<frames;i++)virtualPcm.push(0,0);
  if(recorder.recording()){for(int i=n;i<frames;i++)capture[i]={};recorder.push(capture.data(),frames,frames-n);}
  outputMidi100.store(std::isfinite(t.output_midi)?int(std::lround(t.output_midi*100)):-100);
  note.store(t.target_midi>=0?int(std::lround(t.target_midi)):-1);
@@ -76,6 +81,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 void closeAll(){
+ virtualEnabled=false;
  active.store(false);
  if(out){AAudioStream_requestStop(out);AAudioStream_close(out);out=nullptr;}
  if(in){AAudioStream_requestStop(in);AAudioStream_close(in);in=nullptr;}
@@ -158,3 +164,12 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
 extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecording(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);return recorder.pending()?JNI_TRUE:JNI_FALSE;}
 
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeAdvanced(JNIEnv*,jclass,jint q,jfloat f,jfloat tr,jfloat track){quality.store(std::clamp(int(q),0,2));formant.store(std::clamp(f,-3.f,3.f));transition.store(std::clamp(tr,-1.f,200.f));tracking.store(std::clamp(track,0.f,100.f));}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_VirtualMicBridge_nativeEnable(JNIEnv*,jclass){
+ std::lock_guard<std::mutex> lock(lifecycle);if(!active.load()||recorder.pending()||rateNow.load()!=48000)return JNI_FALSE;virtualEnabled=true;return JNI_TRUE;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_VirtualMicBridge_nativeDisable(JNIEnv*,jclass){virtualEnabled=false;}
+extern "C" JNIEXPORT jint JNICALL Java_com_autotunemobile_app_VirtualMicBridge_nativeRead(JNIEnv* env,jclass,jshortArray dst){
+ if(!virtualEnabled.load()||!active.load()||!dst)return -1;
+ int16_t block[960];uint32_t n=virtualPcm.read(block,std::min<int>(960,env->GetArrayLength(dst)));if(n)env->SetShortArrayRegion(dst,0,n,block);return n;
+}
