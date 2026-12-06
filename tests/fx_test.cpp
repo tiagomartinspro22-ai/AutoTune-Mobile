@@ -9,11 +9,11 @@ int main(int argc,char** argv){
  for(int sr:{44100,48000,96000}){
   r->reset(sr);for(int i=0;i<sr;i++){float x=.3f*std::sin(i*.1f);auto y=r->process(x,{});assert(y.l==x&&y.r==x);}
  }
- assert(argc==2);std::ifstream in(argv[1]);int v[10],count=0;
+ assert(argc==2);std::ifstream in(argv[1]);int v[12],count=0;
  while(in>>v[0]){
-  for(int i=1;i<10;i++){in>>v[i];assert(in);}
+  for(int i=1;i<12;i++){in>>v[i];assert(in);}
   for(int sr:{44100,48000}){
-   r->reset(sr);vocalfx::Params p{v[6]/100.f,v[7]/100.f,v[8]/100.f,v[9]/100.f};
+   r->reset(sr);vocalfx::Params p{v[6]/100.f,v[7]/100.f,v[8]/100.f,v[9]/100.f,0.f,v[10]/100.f,v[11]/100.f};
    double tail=0,stereo=0,energy=0;float peak=0;
    for(int i=0;i<sr*3;++i){
     float x=i<sr?(.23f*std::sin(6.2831853f*173*i/sr)+.06f*std::sin(6.2831853f*346*i/sr))*(.5f+.5f*std::sin(i*.0005f)):0;
@@ -28,7 +28,7 @@ int main(int argc,char** argv){
   }
   ++count;
  }
- assert(count==10);
+ assert(count==11);
  // New optional effects: bounded and finite, with tempo changes and dry-path zero-delay.
  r->reset(48000);
  for(int i=0;i<144000;i++){auto y=r->process(i<48000?.25f*std::sin(i*.1f):0.f,{.5f,.5f,.5f,.2f,i<72000?90.f:140.f,.4f,.3f});assert(std::isfinite(y.l)&&std::isfinite(y.r)&&std::abs(y.l)<1.5f&&std::abs(y.r)<1.5f);}

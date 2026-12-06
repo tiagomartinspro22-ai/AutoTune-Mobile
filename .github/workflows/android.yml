@@ -28,7 +28,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Instrumental key smoke tests
         run: javac -d /tmp/keytest app/src/main/java/com/autotunemobile/app/KeyEstimator.java tests/KeyEstimatorTest.java && java -cp /tmp/keytest com.autotunemobile.app.KeyEstimatorTest
-      - name: Test all ten real preset definitions and FX at 44.1/48 kHz
+      - name: Test all eleven real preset definitions and FX at 44.1/48 kHz
         run: |
           javac -d /tmp/presettest app/src/main/java/com/autotunemobile/app/VocalPresets.java tests/PresetTest.java
           java -cp /tmp/presettest com.autotunemobile.app.PresetTest > /tmp/presets.txt
@@ -39,6 +39,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha8-Studio
+          name: AutoTune-Mobile-Alpha8.1-YUZMV
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

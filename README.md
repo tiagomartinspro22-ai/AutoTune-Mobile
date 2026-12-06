@@ -12,3 +12,6 @@ All ten preset definitions are centralized and distinct, with seven artist-inspi
 
 ## Alpha 8 Studio Edition
 Native dark/violet studio UI, always-visible transport, responsive preset cards, sampled live pitch/target/engine-estimated corrected pitch history, input peak and allowed-note keyboard, collapsible USB and advanced controls. Existing foreground service, Auto-Key and ten base pitch profiles retained. Optional manual 50–200 BPM sync (eighth/dotted eighth delay), wet-only ducking and gentle harmonic warmth. Artist presets enable moderate ducking/warmth; three neutral presets keep FX off. No independent output-pitch analyzer, no measured round-trip latency, no recording or virtual mic yet. UI and ARM64 CPU load need device validation.
+
+## Alpha 8.1 — YUZMV-inspired preset
+Adds an eleventh preset with Natural PSOLA, 96% pitch correction, 16 ms retune, humanize 23%, flex 5%, vibrato 80%, compression 46%, reverb 52%, delay 24%, EQ color -12%, wet ducking 48% and warmth 24%. Creative approximation of an intimate melancholic vocal aesthetic, not a reconstruction of actual artist session settings; no audio reference measured. Other ten presets unchanged. Tests now exercise actual ducking/warmth for every preset at 44.1/48 kHz. Device listening pending.
