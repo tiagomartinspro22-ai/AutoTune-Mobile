@@ -18,6 +18,7 @@ final class ProjectPanel extends LinearLayout {
  private final Spinner projects,takes;
  private final Button record,stop,play,export,newProject,importWav,cleanVoice,autoVocal;
  private final TextView message;
+ private final LinearLayout tools;
  private final TakeTimeline timeline;
  private int waveformRevision=0;
  private int pendingSeek=0;
@@ -35,7 +36,7 @@ final class ProjectPanel extends LinearLayout {
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  ProjectPanel(Activity c){
   super(c);host=c;root=new File(c.getFilesDir(),"projects");root.mkdirs();
-  setOrientation(VERTICAL);addView(StudioUi.label(c,"00  /  PROJETS & PRISES",11,StudioUi.ACC));
+  setOrientation(VERTICAL);
   timeline=new TakeTimeline(c,new TakeTimeline.Listener(){public void select(int row){if(!MonitorService.nativeRecording()&&row>=0&&row<laneFiles.size()){int ix=wavs.indexOf(laneFiles.get(row));if(ix>=0){releasePlayer();takes.setSelection(ix);timeline.setSelection(row);}}}public void seek(float seconds){if(MonitorService.nativeRecording())return;pendingSeek=(int)(seconds*1000);if(player!=null)try{player.seekTo(Math.min(pendingSeek,player.getDuration()));}catch(IllegalStateException ignored){}timeline.setPosition(seconds);}});
   addView(timeline,new LayoutParams(-1,-2));StudioUi.gap(this,10);
   name=new EditText(c);name.setSingleLine(true);name.setHint("Nom du projet");
@@ -45,8 +46,8 @@ final class ProjectPanel extends LinearLayout {
   record=StudioUi.button(c,"● Enregistrer",true);StudioUi.weighted(transport,record);
   stop=StudioUi.button(c,"■ Fin de prise",false);StudioUi.weighted(transport,stop);
   message=StudioUi.label(c,"Démarre le monitoring USB avant une prise.",12,StudioUi.MUTED);addView(message);
-  takes=new Spinner(c);addView(takes);
-  LinearLayout actions=StudioUi.row(c);addView(actions);
+  takes=new Spinner(c);tools=new LinearLayout(c);tools.setOrientation(VERTICAL);addView(tools);tools.addView(StudioUi.label(c,"PRISE SÉLECTIONNÉE",11,StudioUi.ACC));tools.addView(takes);
+  LinearLayout actions=StudioUi.row(c);tools.addView(actions);
   play=StudioUi.button(c,"Écouter",false);StudioUi.weighted(actions,play);
   export=StudioUi.button(c,"Exporter WAV",false);StudioUi.weighted(actions,export);
   newProject.setOnClickListener(v->{String s=name.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} _-]","_");if(s.isEmpty()){message.setText("Donne un nom au projet");return;}File p=new File(root,s+"_"+System.currentTimeMillis());if(p.mkdir()){name.setText("");refresh(p);}else message.setText("Création impossible");});
@@ -55,12 +56,12 @@ final class ProjectPanel extends LinearLayout {
   stop.setOnClickListener(v->{message.setText(MonitorService.nativeRecordStop());update();});
   play.setOnClickListener(v->{if(player!=null){releasePlayer();return;}if(MonitorService.nativeRecording()){message.setText("Termine la prise avant l’écoute");return;}File w=selectedTake();if(w==null)return;try{player=new MediaPlayer();player.setDataSource(w.getAbsolutePath());player.setOnCompletionListener(mp->releasePlayer());player.setOnErrorListener((mp,a,b)->{releasePlayer();message.setText("Lecture impossible");return true;});player.setOnPreparedListener(mp->{if(player==mp){if(pendingSeek>0)mp.seekTo(Math.min(pendingSeek,mp.getDuration()));mp.start();play.setText("Pause / arrêt");}});player.prepareAsync();}catch(Exception e){releasePlayer();message.setText("Lecture impossible");}});
   export.setOnClickListener(v->{exporting=selectedTake();if(exporting==null)return;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,exporting.getParentFile().getName()+"_"+exporting.getName());host.startActivityForResult(i,EXPORT);});
-  importWav=StudioUi.button(c,"Importer une voix WAV externe (Graillon / autre)",false);addView(importWav);
+  importWav=StudioUi.button(c,"Importer une voix WAV externe (Graillon / autre)",false);tools.addView(importWav);
   importWav.setOnClickListener(v->{importProject=selectedProject();if(importProject==null||MonitorService.nativeRecording()||importing)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);host.startActivityForResult(i,IMPORT);});
-  StudioUi.gap(this,10);addView(StudioUi.label(c,"INGÉNIEUR DU SON  /  LOCAL",11,StudioUi.ACC));
-  addView(StudioUi.label(c,"Traitement d’une prise sélectionnée. L’original est conservé.",12,StudioUi.MUTED));
-  cleanVoice=StudioUi.button(c,"Voice Cleaner · doux",false);addView(cleanVoice);cleanVoice.setOnClickListener(v->renderVoice(VocalEngineer.CLEAN));
-  autoVocal=StudioUi.button(c,"AutoMix vocal · niveau & dynamique",true);addView(autoVocal);autoVocal.setOnClickListener(v->renderVoice(VocalEngineer.MIX));
+  StudioUi.gap(tools,10);tools.addView(StudioUi.label(c,"INGÉNIEUR DU SON  /  LOCAL",11,StudioUi.ACC));
+  tools.addView(StudioUi.label(c,"Traitement d’une prise sélectionnée. L’original est conservé.",12,StudioUi.MUTED));
+  cleanVoice=StudioUi.button(c,"Voice Cleaner · doux",false);tools.addView(cleanVoice);cleanVoice.setOnClickListener(v->renderVoice(VocalEngineer.CLEAN));
+  autoVocal=StudioUi.button(c,"AutoMix vocal · niveau & dynamique",true);tools.addView(autoVocal);autoVocal.setOnClickListener(v->renderVoice(VocalEngineer.MIX));
   refresh(null);update();
  }
  private File selectedProject(){int i=projects.getSelectedItemPosition();return i>=0&&i<dirs.size()?dirs.get(i):null;}
@@ -84,6 +85,7 @@ final class ProjectPanel extends LinearLayout {
   });
  }
  private int laneSelection(){File w=selectedTake();if(w==null)return -1;int i=laneFiles.indexOf(w);return i>=0?i:laneFiles.indexOf(new File(w.getParentFile(),"wet.wav"));}
+ void moveToolsTo(LinearLayout destination){removeView(tools);destination.addView(tools);}
  void playShortcut(){if(play.isEnabled())play.performClick();else message.setText("Sélectionne une prise et termine l’enregistrement.");}
  void importShortcut(){if(importWav.isEnabled())importWav.performClick();else message.setText("Crée un projet avant d’importer.");}
  void rewindShortcut(){pendingSeek=0;if(player!=null)try{player.seekTo(0);}catch(IllegalStateException ignored){}timeline.setPosition(0);}
