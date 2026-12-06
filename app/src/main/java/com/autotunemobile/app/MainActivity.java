@@ -27,14 +27,17 @@ public class MainActivity extends Activity {
  private Button[] presetCards;
  private TextView presetTitle;
  private LinearLayout customPresetList;
+ private Button[] fxCards,artistCards;
+ private TextView fxTitle,artistTitle;
+ private int selectedFx=-1,selectedArtist=-1;
  private String customPresetName;
  private static final String PRESET_PREFS="vocal_codes_v1";
  private static final int MAX_CUSTOM_PRESETS=64;
  private int tickCount=0;
  private ProjectPanel projectsPanel;
- private final LinearLayout[] pages=new LinearLayout[5];
- private final ScrollView[] pageScroll=new ScrollView[5];
- private final Button[] navButtons=new Button[5];
+ private final LinearLayout[] pages=new LinearLayout[7];
+ private final ScrollView[] pageScroll=new ScrollView[7];
+ private final Button[] navButtons=new Button[7];
  private LinearLayout drawer;
  private FrameLayout drawerBody;
  private TextView drawerTitle,drawerContext,projectHeading;
@@ -96,21 +99,37 @@ public class MainActivity extends Activity {
   drawerSize.setText(drawerExpanded?"⌄":"⌃");
  }
  private void showPage(int index){
-  currentPage=Math.max(0,Math.min(4,index));
-  String[] titles={"Studio","AutoTune · MAX","Effets vocaux","Interface audio","Ingénieur du son"};
+  currentPage=Math.max(0,Math.min(6,index));
+  String[] titles={"Studio","AutoTune · MAX","FX · Presets","Interface audio","Ingénieur du son","Perfect Voice","FX Pro"};
   pageScroll[0].setVisibility(View.VISIBLE);
-  for(int i=1;i<5;i++){pageScroll[i].setVisibility(i==currentPage?View.VISIBLE:View.GONE);if(navButtons[i]!=null)StudioUi.styleNav(navButtons[i],i==currentPage);}
+  for(int i=1;i<pages.length;i++){pageScroll[i].setVisibility(i==currentPage?View.VISIBLE:View.GONE);if(navButtons[i]!=null)StudioUi.styleNav(navButtons[i],i==currentPage);}
   drawer.setVisibility(currentPage==0?View.GONE:View.VISIBLE);
   drawerTitle.setText(titles[currentPage]);
-  drawerContext.setText(currentPage==1||currentPage==2?"Chaîne du micro en direct · réglages globaux":currentPage==4?"Traitement de la prise sélectionnée / échange ChatGPT":"Monitoring USB");
+  drawerContext.setText(currentPage==1||currentPage==2||currentPage==5||currentPage==6?"Chaîne du micro en direct · réglages globaux":currentPage==4?"Traitement de la prise sélectionnée / échange ChatGPT":"Monitoring USB");
   if(currentPage!=0){lastDrawer=currentPage;resizeDrawer();}
   String project=projectsPanel==null?"":projectsPanel.projectId().replaceFirst("_[0-9]+$","");
   pageTitle.setText(project.isEmpty()?"Studio":project);
  }
  private void toggleDrawer(int index){showPage(currentPage==index?0:index);}
+ private void buildEasyFx(LinearLayout l){
+  LinearLayout panel=StudioUi.panel(this);l.addView(panel);LinearLayout header=StudioUi.row(this);panel.addView(header);TextView title=StudioUi.label(this,"EFFETS EXPRESS",17,StudioUi.FG);StudioUi.weighted(header,title);Button pro=StudioUi.button(this,"⚙ FX Pro",false);header.addView(pro);pro.setOnClickListener(v->showPage(6));
+  fxTitle=StudioUi.label(this,"Choisis une ambiance",12,StudioUi.ACC);panel.addView(fxTitle);panel.addView(StudioUi.label(this,"Effets uniquement · conserve ton AutoTune et la tonalité.",12,StudioUi.MUTED));
+  fxCards=new Button[VoiceCollection.FX_NAMES.length];for(int i=0;i<fxCards.length;i+=2){LinearLayout row=StudioUi.row(this);panel.addView(row);for(int k=0;k<2;k++){final int ix=i+k;Button btn=StudioUi.button(this,VoiceCollection.FX_NAMES[ix],false);StudioUi.weighted(row,btn);fxCards[ix]=btn;btn.setContentDescription(VoiceCollection.FX_NAMES[ix]+" : "+VoiceCollection.FX_DESC[ix]);btn.setOnClickListener(v->applyEasyFx(ix));}}
+ }
+ private void buildPerfectVoice(LinearLayout l){
+  LinearLayout panel=StudioUi.panel(this);l.addView(panel);panel.addView(StudioUi.label(this,"PERFECT VOICE",23,StudioUi.FG));panel.addView(StudioUi.label(this,"AutoTune + effets · un seul choix",13,StudioUi.ACC));panel.addView(StudioUi.label(this,"Inspirations artistiques non officielles. La tonalité du projet et le niveau du casque sont conservés.",12,StudioUi.MUTED));artistTitle=StudioUi.label(this,"Choisis une signature vocale",12,StudioUi.ACC);panel.addView(artistTitle);
+  EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Rechercher un artiste");panel.addView(search);
+  artistCards=new Button[VoiceCollection.ARTIST.length];ArrayList<LinearLayout> rows=new ArrayList<>();for(int i=0;i<artistCards.length;i+=2){LinearLayout row=StudioUi.row(this);rows.add(row);panel.addView(row);for(int k=0;k<2;k++){final int ix=i+k;Button btn=StudioUi.button(this,VoiceCollection.ARTIST[ix]+" · "+VoiceCollection.STYLE[ix],false);StudioUi.weighted(row,btn);artistCards[ix]=btn;btn.setOnClickListener(v->{if(applyCode(VoiceCollection.artist(ix))){selectedArtist=ix;selectedFx=-1;refreshCollection();}});btn.setOnLongClickListener(v->{copyCode(VoiceCollection.artist(ix).encode());return true;});}}
+  search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){String q=s.toString().trim().toLowerCase(Locale.ROOT);for(int i=0;i<artistCards.length;i++)artistCards[i].setVisibility((VoiceCollection.ARTIST[i]+" "+VoiceCollection.STYLE[i]).toLowerCase(Locale.ROOT).contains(q)?View.VISIBLE:View.GONE);for(int i=0;i<rows.size();i++)rows.get(i).setVisibility(artistCards[2*i].getVisibility()==View.VISIBLE||artistCards[2*i+1].getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);}public void afterTextChanged(android.text.Editable e){}});
+  Button custom=StudioUi.button(this,"＋ Ajouter un code personnalisé",false);panel.addView(custom);custom.setOnClickListener(v->presetCodeDialog());
+ }
+ private void refreshCollection(){if(fxCards!=null){for(int i=0;i<fxCards.length;i++)StudioUi.styleButton(fxCards[i],i==selectedFx);if(fxTitle!=null)fxTitle.setText(selectedFx<0?"Réglages personnalisés":VoiceCollection.FX_NAMES[selectedFx]+" · "+VoiceCollection.FX_DESC[selectedFx]);}if(artistCards!=null){for(int i=0;i<artistCards.length;i++)StudioUi.styleButton(artistCards[i],i==selectedArtist);if(artistTitle!=null)artistTitle.setText(selectedArtist<0?"Choisis une signature vocale":VoiceCollection.ARTIST[selectedArtist]+" · "+VoiceCollection.STYLE[selectedArtist]);}}
+ private void applyEasyFx(int ix){
+  if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer d’effet",Toast.LENGTH_SHORT).show();return;}int[] v=VoiceCollection.FX[ix];undoMix=snapshotMix();updating=true;comp.setProgress(v[0]);space.setProgress(v[1]);echo.setProgress(v[2]);tone.setProgress(v[3]+100);warmth.setProgress(v[4]);duck.setProgress(v[5]);tempoSync.setChecked(v[6]==1);selectedFx=ix;selectedArtist=-1;MonitorService.presetIndex=-1;customPresetName=null;updating=false;applyTune();showPreset();
+ }
  private void section(LinearLayout l,String name){TextView t=new TextView(this);t.setText(name);t.setTextSize(13);t.setTextColor(0xffc4b5fd);t.setPadding(0,20,0,8);l.addView(t);}
- private void preset(int index){if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return;}customPresetName=null;int[] p=VocalPresets.VALUES[index];MonitorService.presetIndex=index;updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);duck.setProgress(VocalPresets.DUCK[index]);warmth.setProgress(VocalPresets.WARMTH[index]);tune.setChecked(true);updating=false;applyTune();showPreset();}
- private void showPreset(){if(presetCards==null)return;for(int i=0;i<presetCards.length;i++)StudioUi.styleButton(presetCards[i],i==MonitorService.presetIndex);if(presetTitle!=null)presetTitle.setText(MonitorService.presetIndex<0?(customPresetName==null?"PERSONNALISÉ":customPresetName):VocalPresets.NAMES[MonitorService.presetIndex]);}
+ private void preset(int index){if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return;}customPresetName=null;selectedArtist=-1;selectedFx=-1;int[] p=VocalPresets.VALUES[index];MonitorService.presetIndex=index;updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);duck.setProgress(VocalPresets.DUCK[index]);warmth.setProgress(VocalPresets.WARMTH[index]);tune.setChecked(true);updating=false;applyTune();showPreset();}
+ private void showPreset(){refreshCollection();if(presetCards==null)return;for(int i=0;i<presetCards.length;i++)StudioUi.styleButton(presetCards[i],i==MonitorService.presetIndex);if(presetTitle!=null)presetTitle.setText(MonitorService.presetIndex<0?(customPresetName==null?"PERSONNALISÉ":customPresetName):VocalPresets.NAMES[MonitorService.presetIndex]);}
  private LinearLayout fold(LinearLayout root,String title,boolean open){Button toggle=StudioUi.button(this,title+(open?"  −":"  +"),false);root.addView(toggle);LinearLayout panel=StudioUi.panel(this);root.addView(panel);panel.setVisibility(open?View.VISIBLE:View.GONE);toggle.setOnClickListener(v->{boolean show=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(show?View.VISIBLE:View.GONE);toggle.setText(title+(show?"  −":"  +"));});StudioUi.gap(root,10);return panel;}
  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);manager=(AudioManager)getSystemService(AUDIO_SERVICE);updating=true;
   getWindow().setStatusBarColor(StudioUi.BG);getWindow().setNavigationBarColor(StudioUi.BG);
@@ -119,7 +138,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);header.addView(top);
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
   Button back=StudioUi.button(this,"‹",false);top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,48),-2));back.setOnClickListener(v->showHome());TextView brand=StudioUi.label(this,"AUTOTUNE",24,StudioUi.FG);brand.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);identity.addView(brand);
-  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.5",10,StudioUi.ACC));
+  identity.addView(StudioUi.label(this,"STUDIO  /  MAX  ·  10.6",10,StudioUi.ACC));
   liveBadge=StudioUi.label(this,"● OFFLINE",11,StudioUi.MUTED);liveBadge.setBackground(StudioUi.bg(this,0xff252638,0,12));int bp=StudioUi.dp(this,8);liveBadge.setPadding(bp,bp,bp,bp);top.addView(liveBadge);
   StudioUi.gap(header,6);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);header.addView(status);
@@ -136,7 +155,7 @@ public class MainActivity extends Activity {
   shell.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{if(bt-t!=ob-ot&&currentPage!=0)resizeDrawer();});
   LinearLayout quick=StudioUi.row(this);quick.setPadding(StudioUi.dp(this,6),0,StudioUi.dp(this,6),0);shell.addView(quick);
   Button add=StudioUi.button(this,"＋ Instru",false);StudioUi.weighted(quick,add);add.setOnClickListener(v->projectsPanel.instrumentalShortcut());
-  Button fx=StudioUi.button(this,"+ FX",false);StudioUi.weighted(quick,fx);fx.setOnClickListener(v->toggleDrawer(2));navButtons[2]=fx;
+  Button fx=StudioUi.button(this,"FX",false);StudioUi.weighted(quick,fx);fx.setOnClickListener(v->toggleDrawer(2));navButtons[2]=fx;
   Button auto=StudioUi.button(this,"AutoTune",false);StudioUi.weighted(quick,auto);auto.setOnClickListener(v->toggleDrawer(1));navButtons[1]=auto;
   start=StudioUi.button(this,"Casque",false);StudioUi.weighted(quick,start);start.setOnClickListener(v->{if(MonitorService.nativeRecording()){toggleDrawer(3);}else if(MonitorService.running){stopService(new Intent(this,MonitorService.class));}else start();});
   LinearLayout transport=StudioUi.row(this);transport.setGravity(android.view.Gravity.CENTER_VERTICAL);transport.setPadding(StudioUi.dp(this,6),0,StudioUi.dp(this,6),0);shell.addView(transport);
@@ -146,16 +165,17 @@ public class MainActivity extends Activity {
   Button stop=StudioUi.button(this,"■",false);StudioUi.weighted(transport,stop);stop.setOnClickListener(v->{if(MonitorService.nativeRecording())projectsPanel.recordShortcut();else projectsPanel.stopPlayback();awaitingRecord=false;updateStatus();});
   LinearLayout nav=StudioUi.row(this);nav.setPadding(StudioUi.dp(this,6),0,StudioUi.dp(this,6),StudioUi.dp(this,4));shell.addView(nav);
   Button mixerButton=StudioUi.button(this,"Mixeur",false);StudioUi.weighted(nav,mixerButton);mixerButton.setOnClickListener(v->projectsPanel.showMixer());
-  Button engineer=StudioUi.button(this,"Ingénieur du son",false);StudioUi.weighted(nav,engineer);engineer.setOnClickListener(v->toggleDrawer(4));navButtons[4]=engineer;
-  Button usbNav=StudioUi.button(this,"⚙ Audio USB",false);StudioUi.weighted(nav,usbNav);usbNav.setOnClickListener(v->toggleDrawer(3));navButtons[3]=usbNav;
+  Button perfect=StudioUi.button(this,"Perfect Voice",false);StudioUi.weighted(nav,perfect);perfect.setOnClickListener(v->toggleDrawer(5));navButtons[5]=perfect;
+  Button engineer=StudioUi.button(this,"Ingé. son",false);StudioUi.weighted(nav,engineer);engineer.setOnClickListener(v->toggleDrawer(4));navButtons[4]=engineer;
+  Button usbNav=StudioUi.button(this,"⚙ USB",false);StudioUi.weighted(nav,usbNav);usbNav.setOnClickListener(v->toggleDrawer(3));navButtons[3]=usbNav;
   LinearLayout l=pages[0];
   projectsPanel=new ProjectPanel(this);l.addView(projectsPanel);projectsPanel.moveToolsTo(pages[4]);
   l=pages[1];
   scope=new PitchScope(this);l.addView(scope,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,235)));StudioUi.gap(l,12);
   LinearLayout presets=StudioUi.panel(this);l.addView(presets);presets.addView(StudioUi.label(this,"01  /  VOCAL COLLECTION",11,StudioUi.ACC));
   presetTitle=StudioUi.label(this,"PERSONNALISÉ",20,StudioUi.FG);presets.addView(presetTitle);
-  presets.addView(StudioUi.label(this,"Inspirations artistiques · non officielles",11,StudioUi.MUTED));
-  String[] shortNames={"Natural","Melodic","Hard Tune","PNL · Air","Jul · Bright","Damso · Deep","Ninho · Clean","SCH · Dark","Travis · Wide","Weeknd · Smooth","YUZMV · Intime"};
+  presets.addView(StudioUi.label(this,"Correction et presets personnels · artistes dans Perfect Voice",11,StudioUi.MUTED));
+  String[] shortNames={"Natural","Melodic","Hard Tune"};
   presetCards=new Button[shortNames.length];int cols=getResources().getConfiguration().screenWidthDp>=600?3:2;
   for(int i=0;i<shortNames.length;i+=cols){LinearLayout row=StudioUi.row(this);presets.addView(row);for(int k=0;k<cols;k++){int ix=i+k;if(ix>=shortNames.length){StudioUi.weighted(row,new View(this));continue;}Button card=StudioUi.button(this,shortNames[ix],false);presetCards[ix]=card;StudioUi.weighted(row,card);card.setOnClickListener(v->preset(ix));}}
   LinearLayout customRow=StudioUi.row(this);presets.addView(customRow);TextView customTitle=StudioUi.label(this,"MES PRESETS",11,StudioUi.ACC);StudioUi.weighted(customRow,customTitle);Button addCode=StudioUi.button(this,"＋",true);addCode.setContentDescription("Ajouter un preset par code");customRow.addView(addCode,new LinearLayout.LayoutParams(StudioUi.dp(this,52),-2));addCode.setOnClickListener(v->presetCodeDialog());
@@ -186,7 +206,9 @@ public class MainActivity extends Activity {
   flex=knob(adv,"Flex-Tune",100,MonitorService.flex);
   vibrato=knob(adv,"Vibrato préservé",100,MonitorService.vibrato);
   classic=new Switch(this);classic.setText("Classic / OFF = Natural PSOLA");classic.setChecked(MonitorService.classic);adv.addView(classic);
-  l=pages[2];
+  l=pages[2];buildEasyFx(l);
+  l=pages[5];buildPerfectVoice(l);
+  l=pages[6];Button returnFx=StudioUi.button(this,"‹ FX simples",false);l.addView(returnFx);returnFx.setOnClickListener(v->showPage(2));
   LinearLayout mixPanel=StudioUi.panel(this);l.addView(mixPanel);mixPanel.addView(StudioUi.label(this,"CHAÎNE VOCALE  /  LIVE",11,StudioUi.ACC));mixPanel.addView(StudioUi.label(this,"Compression → Couleur → Ambiance",17,StudioUi.FG));StudioUi.gap(mixPanel,8);
   comp=knob(mixPanel,"Compression · 0 = OFF",100,MonitorService.comp);
   space=knob(mixPanel,"Reverb stéréo",100,MonitorService.space);
@@ -196,7 +218,7 @@ public class MainActivity extends Activity {
   duck=knob(mixPanel,"Ducking des effets pendant le chant",100,MonitorService.duck);
   tempoSync=new Switch(this);tempoSync.setText("Synchroniser le delay au tempo");tempoSync.setChecked(MonitorService.tempoSync);mixPanel.addView(tempoSync);
   bpm=knob(mixPanel,"Tempo · 50–200 BPM",150,MonitorService.bpm-50);
-  Button dry=StudioUi.button(this,"Couper les effets · garder la correction",false);mixPanel.addView(dry);dry.setOnClickListener(v->{updating=true;comp.setProgress(0);space.setProgress(0);echo.setProgress(0);tone.setProgress(100);duck.setProgress(0);warmth.setProgress(0);updating=false;applyTune();});
+  Button dry=StudioUi.button(this,"Couper les effets · garder la correction",false);mixPanel.addView(dry);dry.setOnClickListener(v->applyEasyFx(0));
   StudioUi.gap(l,12);
   l=pages[4];
   LinearLayout ai=StudioUi.panel(this);l.addView(ai);ai.addView(StudioUi.label(this,"ASSISTANT MIX  /  EXPÉRIMENTAL",11,StudioUi.ACC));
@@ -217,7 +239,7 @@ public class MainActivity extends Activity {
   tune.setOnCheckedChangeListener((v,on)->applyTune());
   AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyTune();}public void onNothingSelected(AdapterView<?> p){}};
   key.setOnItemSelectedListener(listen);scale.setOnItemSelectedListener(listen);qualityMode.setOnItemSelectedListener(listen);latencyMode.setOnItemSelectedListener(listen);voiceRange.setOnItemSelectedListener(listen);
-  SeekBar.OnSeekBarChangeListener knobs=new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){updateReadout(s);applyTune();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}};
+  SeekBar.OnSeekBarChangeListener knobs=new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){if(u){selectedFx=-1;selectedArtist=-1;refreshCollection();}updateReadout(s);applyTune();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}};
   formant.setOnSeekBarChangeListener(knobs);tracking.setOnSeekBarChangeListener(knobs);transition.setOnSeekBarChangeListener(knobs);linkedTransition.setOnCheckedChangeListener((v,on)->applyTune());amount.setOnSeekBarChangeListener(knobs);speed.setOnSeekBarChangeListener(knobs);gain.setOnSeekBarChangeListener(knobs);humanize.setOnSeekBarChangeListener(knobs);flex.setOnSeekBarChangeListener(knobs);vibrato.setOnSeekBarChangeListener(knobs);comp.setOnSeekBarChangeListener(knobs);space.setOnSeekBarChangeListener(knobs);echo.setOnSeekBarChangeListener(knobs);tone.setOnSeekBarChangeListener(knobs);warmth.setOnSeekBarChangeListener(knobs);duck.setOnSeekBarChangeListener(knobs);bpm.setOnSeekBarChangeListener(knobs);tempoSync.setOnCheckedChangeListener((v,on)->applyTune());classic.setOnCheckedChangeListener((v,on)->applyTune());
   refresh();manager.registerAudioDeviceCallback(devices,h);updating=false;applyTune();showPage(b==null?0:b.getInt("studioPage",0));buildHome();if(b!=null&&!b.getBoolean("homeVisible",true)&&projectsPanel.openProject(b.getString("projectId",""))){openStudio();showPage(b.getInt("studioPage",0));}else showHome();updateStatus();
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!busy())requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},2);
@@ -235,7 +257,7 @@ public class MainActivity extends Activity {
  }
  private int offset(String key){return "tone".equals(key)?100:"formant_tenths".equals(key)?30:0;}
  private java.util.Map<String,Integer> snapshotMix(){java.util.Map<String,Integer> m=new java.util.LinkedHashMap<>();for(java.util.Map.Entry<String,SeekBar> e:mixControls().entrySet())m.put(e.getKey(),e.getValue().getProgress()-offset(e.getKey()));return m;}
- private void applyMix(java.util.Map<String,Integer> patch){customPresetName=null;updating=true;for(java.util.Map.Entry<String,Integer> e:patch.entrySet())mixControls().get(e.getKey()).setProgress(e.getValue()+offset(e.getKey()));MonitorService.presetIndex=-1;updating=false;applyTune();showPreset();}
+ private void applyMix(java.util.Map<String,Integer> patch){customPresetName=null;selectedArtist=-1;selectedFx=-1;updating=true;for(java.util.Map.Entry<String,Integer> e:patch.entrySet())mixControls().get(e.getKey()).setProgress(e.getValue()+offset(e.getKey()));MonitorService.presetIndex=-1;updating=false;applyTune();showPreset();}
  private android.content.SharedPreferences presetPrefs(){return getSharedPreferences(PRESET_PREFS,MODE_PRIVATE);}
  private void refreshCustomPresets(){
   if(customPresetList==null)return;customPresetList.removeAllViews();
@@ -249,7 +271,7 @@ public class MainActivity extends Activity {
  private void copyCode(String code){android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("Preset AutoTune",code));Toast.makeText(this,"Code copié",Toast.LENGTH_SHORT).show();}
  private boolean applyCode(PresetCode code){
   if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de changer de preset",Toast.LENGTH_SHORT).show();return false;}
-  undoMix=snapshotMix();updating=true;for(java.util.Map.Entry<String,SeekBar> e:mixControls().entrySet())e.getValue().setProgress(code.values.get(e.getKey())+offset(e.getKey()));
+  undoMix=snapshotMix();selectedArtist=-1;selectedFx=-1;updating=true;for(java.util.Map.Entry<String,SeekBar> e:mixControls().entrySet())e.getValue().setProgress(code.values.get(e.getKey())+offset(e.getKey()));
   classic.setChecked(code.values.get("classic")==1);int tr=code.values.get("transition_ms");linkedTransition.setChecked(tr<0);transition.setProgress(Math.max(0,tr));tempoSync.setChecked(code.values.get("tempo_sync")==1);tune.setChecked(true);MonitorService.presetIndex=-1;customPresetName=code.name;updating=false;applyTune();showPreset();return true;
  }
  private void saveCode(PresetCode code){

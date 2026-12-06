@@ -53,6 +53,8 @@ jobs:
           java -cp /tmp/engtest com.autotunemobile.app.VocalEngineerTest
       - name: Test paired WAV recorder
         run: g++ -std=c++17 -O2 -pthread tests/recorder_test.cpp -o /tmp/recorder_test && /tmp/recorder_test
+      - name: Test complete Perfect Voice collection
+        run: javac -d /tmp/voicecollection app/src/main/java/com/autotunemobile/app/{PresetCode,VocalPresets,VoiceCollection}.java tests/VoiceCollectionTest.java && java -cp /tmp/voicecollection com.autotunemobile.app.VoiceCollectionTest
       - name: Test waveform handoff preview
         run: javac -d /tmp/wavepreview app/src/main/java/com/autotunemobile/app/WavePreview.java tests/WavePreviewTest.java && java -cp /tmp/wavepreview com.autotunemobile.app.WavePreviewTest
       - name: Test stereo mix export and peak protection
@@ -70,6 +72,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha10.5-Stable-Waveforms
+          name: AutoTune-Mobile-Alpha10.6-Perfect-Voice
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
