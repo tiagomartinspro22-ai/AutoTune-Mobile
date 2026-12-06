@@ -1,7 +1,7 @@
 name: AutoTune Mobile Android
 on:
   push:
-    branches: [main]
+    branches: [bandlab-integration]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,15 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha8.1-YUZMV
+          name: AutoTune-HostLab-DualABI
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Verify native adapter ABI in packaged APK
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep libautotune_pcm.so
+          unzip -p app/build/outputs/apk/debug/app-debug.apk lib/armeabi-v7a/libautotune_pcm.so > /tmp/pcm32.so
+          unzip -p app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libautotune_pcm.so > /tmp/pcm64.so
+          readelf -h /tmp/pcm32.so | grep ELF32
+          readelf -h /tmp/pcm64.so | grep ELF64
+          readelf -Ws /tmp/pcm32.so | grep ' at_process$'
