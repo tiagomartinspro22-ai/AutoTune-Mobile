@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
  private void preset(int[] p){updating=true;amount.setProgress(p[0]);speed.setProgress(p[1]);humanize.setProgress(p[2]);flex.setProgress(p[3]);vibrato.setProgress(p[4]);classic.setChecked(p[5]!=0);comp.setProgress(p[6]);space.setProgress(p[7]);echo.setProgress(p[8]);tone.setProgress(p[9]+100);tune.setChecked(true);updating=false;applyTune();}
  @Override public void onCreate(Bundle b){super.onCreate(b);manager=(AudioManager)getSystemService(AUDIO_SERVICE);updating=true;
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,pad,pad,pad);l.setBackgroundColor(0xff101019);sc.addView(l);setContentView(sc);
-  TextView title=new TextView(this);title.setText("AUTOTUNE MOBILE · A6");title.setTextSize(28);title.setTextColor(0xffe9e2ff);l.addView(title);
+  TextView title=new TextView(this);title.setText("AUTOTUNE MOBILE · A7");title.setTextSize(28);title.setTextColor(0xffe9e2ff);l.addView(title);
   TextView help=new TextView(this);help.setText("Casque a faible volume. Couper le retour direct de la carte. Le service reste actif en arriere-plan; arreter via la notification.");l.addView(help);
   section(l,"01  /  AUDIO USB · LIVE");
   input=spinner(l,"Entree USB");output=spinner(l,"Sortie USB");channel=spinner(l,"Canal micro","1","2");channel.setSelection(MonitorService.channel);buffer=spinner(l,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
@@ -64,8 +64,8 @@ public class MainActivity extends Activity {
   analyzeButton.setOnClickListener(v->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,20);});
   applyKey.setOnClickListener(v->{if(detectedKey!=null){key.setSelection(detectedKey.key);scale.setSelection(detectedKey.mode);applyTune();}});
   section(l,"03  /  PRESETS VOCALS");
-  String[] labels={"Natural (sans effets)","Melodic (sans effets)","Hard Tune (sans effets)","PNL inspire — Atmosphere","Jul inspire — Bright melodic","Damso inspire — Dark close","Ninho inspire — Melodic clean","SCH inspire — Dark space","Travis Scott inspire — Wide echo","The Weeknd inspire — Smooth pop"};
-  int[][] settings={{85,35,35,10,100,0,0,0,0,0},{100,12,10,0,65,0,0,0,0,0},{100,0,0,0,0,1,0,0,0,0},{100,8,12,0,45,0,50,70,55,-10},{100,3,5,0,20,1,65,25,15,55},{90,22,25,10,85,0,45,18,12,-35},{100,8,12,0,45,0,55,30,30,20},{90,16,20,5,75,0,55,40,25,-40},{100,5,8,0,25,1,65,65,70,15},{90,24,30,10,90,0,55,40,20,35}};
+  String[] labels=VocalPresets.NAMES;
+  int[][] settings=VocalPresets.VALUES;
   Spinner style=spinner(l,"Choisir une couleur vocale (inspiration, pas reproduction exacte)",labels);
   Button use=new Button(this);use.setText("Appliquer le preset");l.addView(use);use.setOnClickListener(v->preset(settings[style.getSelectedItemPosition()]));
   values=new TextView(this);values.setTextColor(0xffc4b5fd);l.addView(values);
@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
   classic=new Switch(this);classic.setText("Classic (effet marque) / OFF = Natural PSOLA");classic.setChecked(MonitorService.classic);l.addView(classic);
   section(l,"04  /  EFFETS · MIX VOCAL");
   comp=knob(l,"Compression (0 = OFF)",100,MonitorService.comp);
-  space=knob(l,"Ambiance stereo (0 = OFF)",100,MonitorService.space);
+  space=knob(l,"Reverb stereo (0 = OFF)",100,MonitorService.space);
   echo=knob(l,"Delay stereo (0 = OFF)",100,MonitorService.echo);
   tone=knob(l,"Couleur EQ (gauche sombre / centre neutre / droite brillante)",200,MonitorService.tone+100);
   Button dry=new Button(this);dry.setText("Couper tous les effets (garder correction)");l.addView(dry);dry.setOnClickListener(v->{updating=true;comp.setProgress(0);space.setProgress(0);echo.setProgress(0);tone.setProgress(100);updating=false;applyTune();});
