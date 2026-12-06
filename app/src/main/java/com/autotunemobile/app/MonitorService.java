@@ -19,7 +19,7 @@ public class MonitorService extends Service {
  static int inputId=-1,outputId=-1,channel=0,bursts=2;
  static boolean mix=true;
  static boolean tune=false;
- static int key=0,scale=0,amount=65,speed=65,gain=25;
+ static int key=0,scale=0,amount=85,speed=35,gain=25;
  private AudioManager manager;
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable watchdog=new Runnable(){public void run(){

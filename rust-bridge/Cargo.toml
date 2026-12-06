@@ -1,0 +1,11 @@
+[package]
+name = "autotune_android"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[lib]
+crate-type = ["staticlib"]
+[dependencies]
+skato_core.workspace = true
+skato_engine.workspace = true
+rtrb.workspace = true

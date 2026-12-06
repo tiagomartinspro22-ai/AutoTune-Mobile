@@ -1,5 +1,5 @@
-# AutoTune Mobile — Alpha 4 preview
-Alpha 3 CI succeeded. Alpha 4 adds offline instrumental key estimation using Android's audio decoder and FFT chroma profiles. Choose an instrumental file, review suggested key + runner-up and score/margin, then apply manually. Scores are not calibrated probabilities. No automatic YouTube audio capture; no live chord or melody recognition. Relative keys, modulations, percussion and short clips may be ambiguous. A key constrains allowed notes but does not define the intended melody.
-The Alpha 3 AAudio foreground monitoring service and experimental pitch engine are retained. User reported Alpha 2 monitoring excellent but pitch effect poor; Alpha 3 sound/background not yet confirmed on device. Compression OFF. No claim of professional quality, formant preservation, or <10ms total latency.
-Skatotune ISC upstream is under evaluation for a separate engine port: see docs/engine-evaluation.md. No third-party engine integrated yet.
-Build and test: JDK17, Gradle8.9, Android SDK35, NDK27.2.12479018, CMake3.22.1; CI native pitch and Java key smoke tests. 
+# AutoTune Mobile — Alpha 5 Skatotune port
+Replaces the former experimental shifter with the actual Skatotune desktop DSP, ISC license, pinned to b214e6f382e8ef278170819c3999aace329a2040. The source is fetched by scripts/build-skato.sh; only DSP Rust crates are built, not the plugin GUI. License notices bundled in Android assets.
+Natural PSOLA, Live, HQ, Alto/Tenor; preserve vibrato, humanize 35%, flex 10%, strength 85% and retune 35ms. Compression OFF. Existing AAudio monitoring, USB routes, foreground microphone service and offline instrumental key estimation retained. Exact dry path when correction OFF. DSP delay excludes Android/USB. Physical total latency and perceived vocal quality remain unverified. Skatotune is itself a prerelease; the Android port is experimental.
+CI runs bridge tests, cross-compiles upstream DSP to ARM64 Android, links the static library and builds/lints the APK. No silent fallback to the old shifter. No virtual microphone or BandLab injection yet.
+Source: https://github.com/sdunifon/skatotune — Copyright (c) 2026 Scott Dunifon, ISC.

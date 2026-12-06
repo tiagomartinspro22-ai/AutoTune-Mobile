@@ -42,13 +42,13 @@ public class MainActivity extends Activity {
  private SeekBar knob(LinearLayout l,String label,int max,int value){TextView t=new TextView(this);t.setText(label);l.addView(t);SeekBar s=new SeekBar(this);s.setMax(max);s.setProgress(value);l.addView(s);return s;}
  @Override public void onCreate(Bundle b){super.onCreate(b);manager=(AudioManager)getSystemService(AUDIO_SERVICE);updating=true;
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);l.setPadding(pad,pad,pad,pad);sc.addView(l);setContentView(sc);
-  TextView title=new TextView(this);title.setText("AutoTune Mobile | Alpha 4");title.setTextSize(25);l.addView(title);
+  TextView title=new TextView(this);title.setText("AutoTune Mobile | Alpha 5 — Skatotune");title.setTextSize(25);l.addView(title);
   TextView help=new TextView(this);help.setText("Casque a faible volume. Couper le retour direct de la carte. Le service reste actif en arriere-plan; arreter via la notification.");l.addView(help);
   input=spinner(l,"Entree USB");output=spinner(l,"Sortie USB");channel=spinner(l,"Canal micro","1","2");channel.setSelection(MonitorService.channel);buffer=spinner(l,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
   mix=new Switch(this);mix.setText("Mode partage (YouTube / autres apps)");mix.setChecked(MonitorService.mix);l.addView(mix);
   Button refresh=new Button(this);refresh.setText("Detecter la carte USB");l.addView(refresh);refresh.setOnClickListener(v->{if(!busy())refresh();});
   gain=knob(l,"Gain monitoring (0-100 %)",100,MonitorService.gain);
-  tune=new Switch(this);tune.setText("Correction vocale naturelle (experimental)");tune.setChecked(MonitorService.tune);l.addView(tune);
+  tune=new Switch(this);tune.setText("Skatotune Natural / Live HQ");tune.setChecked(MonitorService.tune);l.addView(tune);
   key=spinner(l,"Tonalite (si connue)","C","C#","D","D#","E","F","F#","G","G#","A","A#","B");key.setSelection(MonitorService.key);
   scale=spinner(l,"Gamme","Chromatique (note proche)","Majeure","Mineure naturelle");scale.setSelection(MonitorService.scale);
   analyzeButton=new Button(this);analyzeButton.setText("Auto-Key : choisir une instrumentale");l.addView(analyzeButton);
@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
   analyzeButton.setOnClickListener(v->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,20);});
   applyKey.setOnClickListener(v->{if(detectedKey!=null){key.setSelection(detectedKey.key);scale.setSelection(detectedKey.mode);applyTune();}});
   amount=knob(l,"Intensite correction 0-100 %",100,MonitorService.amount);
-  speed=knob(l,"Lissage 10-200 ms (65 ms initial; pas la latence)",190,MonitorService.speed-10);
+  speed=knob(l,"Retune 10-200 ms (35 ms initial; pas la latence)",190,MonitorService.speed-10);
   TextView cl=new TextView(this);cl.setText("Compression : OFF");l.addView(cl);
   tune.setOnCheckedChangeListener((v,on)->applyTune());
   AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyTune();}public void onNothingSelected(AdapterView<?> p){}};

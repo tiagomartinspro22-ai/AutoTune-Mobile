@@ -2,3 +2,7 @@
 **/build/
 **/.cxx/
 local.properties
+
+.skato-src/
+app/src/main/cpp/prebuilt/
+app/src/main/assets/licenses/

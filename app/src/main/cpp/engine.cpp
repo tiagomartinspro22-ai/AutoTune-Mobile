@@ -6,7 +6,15 @@
 #include <cmath>
 #include <cstdio>
 #include <mutex>
-#include "pitch.hpp"
+#include <cstddef>
+#include <cstdint>
+extern "C" {
+struct SkatoTelemetry {float hz,target_midi,cents_error,confidence;};
+void* skato_create(uint32_t rate);
+void skato_destroy(void*);
+uint32_t skato_latency(const void*);
+void skato_process(void*,float*,size_t,int,int,int,float,float,SkatoTelemetry*);
+}
 
 namespace {
 std::mutex lifecycle;
@@ -15,7 +23,9 @@ std::atomic<bool> active{false};
 std::atomic<int> error{0}, shortReads{0}, peak{0};
 std::atomic<float> gain{0.25f};
 int channels=1, selected=0;
-vocal::Processor pitch;
+void* skato=nullptr;
+std::atomic<int> dspLatency{0};
+std::array<float,8192> mono{};
 std::atomic<bool> tuning{false};
 std::atomic<int> key{0},mode{0},note{-1},freq10{0},cents10{0},confidence{0};
 std::atomic<float> strength{.65f},speedMs{65.f};
@@ -34,11 +44,17 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   float x=scratch[i*channels+selected];
   if(!std::isfinite(x)) x=0.f;
   p=std::max(p,std::abs(x));
-  float processed=pitch.process(x,tuning.load(),strength.load(),key.load(),mode.load(),speedMs.load());
+  mono[i]=x;
+ }
+ SkatoTelemetry t{0,-1,0,0};
+ if(skato && n>0)skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),&t);
+ for(int i=0;i<n;++i){
+  float processed=std::isfinite(mono[i])?mono[i]:0.f;
   float y=std::clamp(processed*g,-0.95f,0.95f);
   dst[2*i]=dst[2*i+1]=y;
  }
- note.store(pitch.target);freq10.store(int(pitch.reading.frequency*10));cents10.store(int(pitch.cents*10));confidence.store(int(pitch.reading.confidence*100));
+ note.store(t.target_midi>=0?int(std::lround(t.target_midi)):-1);
+ freq10.store(int(t.hz*10));cents10.store(int(t.cents_error*10));confidence.store(int(t.confidence*100));
  peak.store(static_cast<int>(std::min(p,1.f)*1000));
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
@@ -46,6 +62,7 @@ void closeAll(){
  active.store(false);
  if(out){AAudioStream_requestStop(out);AAudioStream_close(out);out=nullptr;}
  if(in){AAudioStream_requestStop(in);AAudioStream_close(in);in=nullptr;}
+ if(skato){skato_destroy(skato);skato=nullptr;}dspLatency=0;
 }
 aaudio_result_t openStream(AAudioStream** stream, bool output,int device,int rate,int count,bool exclusive){
  AAudioStreamBuilder* b=nullptr;
@@ -80,7 +97,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  return fail("Format incompatible",AAUDIO_ERROR_INVALID_FORMAT);
  if(AAudioStream_getDeviceId(in)!=inputId || AAudioStream_getDeviceId(out)!=outputId) return fail("Route USB non obtenue",AAUDIO_ERROR_UNAVAILABLE);
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
- pitch.reset(rate);note=-1;freq10=0;cents10=0;confidence=0;
+ skato=skato_create(rate);
+ if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
+ dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -101,7 +120,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  if(target>=0)snprintf(targetName,sizeof(targetName),"%s%d",names[target%12],target/12-1);
  if(!in||!out) return env->NewStringUTF("Arrete");
  int rate=AAudioStream_getSampleRate(out),b=AAudioStream_getBufferSizeInFrames(out),ib=AAudioStream_getBufferSizeInFrames(in);
- snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression OFF",
- active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (experimental)":"OFF");
+ snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression OFF\nSkatotune Live PSOLA HQ : %.2f ms DSP (hors USB)",
+ active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",1000.0*dspLatency.load()/rate);
  return env->NewStringUTF(s);
 }
