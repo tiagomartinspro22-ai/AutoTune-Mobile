@@ -9,7 +9,7 @@ import android.view.View;
 import android.widget.*;
 /** Native UI primitives, with large touch targets and no web dependencies. */
 final class StudioUi {
- static final int BG=0xff0c0d16,PANEL=0xff171825,LINE=0xff303047,FG=0xfff1edff,MUTED=0xffa6a4c0,ACC=0xffb49aff;
+ static final int BG=0xff050507,PANEL=0xff111118,LINE=0xff272735,FG=0xfff1edff,MUTED=0xffa6a4c0,ACC=0xffb49aff;
  static int dp(Context c,float d){return (int)(d*c.getResources().getDisplayMetrics().density+.5f);}
  static GradientDrawable bg(Context c,int color,int stroke,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(c,radius));if(stroke!=0)g.setStroke(dp(c,1),stroke);return g;}
  static TextView label(Context c,String s,int size,int color){TextView t=new TextView(c);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}

@@ -22,3 +22,6 @@ A9.4: manual JSON export/import of live vocal controls, validation and confirmat
 
 ## A9.5 local sound engineer
 Single-take WAV Voice Cleaner (75 Hz high-pass, conservative downward expansion based on 10th percentile window RMS) and AutoMix vocal (also linked compression and bounded peak gain). Deterministic local DSP, not AI denoising, not multi-track automatic mix or full mastering. Separate 24-bit rendered take, original never overwritten; no API/network. ChatGPT proposals still manual files on Plus. Test checks real PCM render, original preservation and overwrite refusal. Device and perceptual validation pending.
+
+## A9.6 arrangement visual milestone
+Black arrangement-style workspace with colored actual WAV take rows, sampled real waveform previews, second ruler, playback cursor, horizontal navigation, selection and persistent bottom transport / FX / AutoTune / USB shortcuts. Existing project and engineer functions retained. Each row represents a take variant rather than an independently mixable track; no fabricated clips, no synchronous multitrack playback, offsets or per-track FX yet. Waveform preview sampling is approximate and generated off UI thread. Visual device testing pending.
