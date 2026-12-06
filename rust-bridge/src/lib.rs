@@ -6,21 +6,31 @@ use rtrb::Consumer;
 #[derive(Clone,Copy)]
 pub struct Telemetry { hz:f32, target_midi:f32, cents_error:f32, confidence:f32, output_midi:f32 }
 fn empty()->Telemetry {Telemetry{hz:0.0,target_midi:-1.0,cents_error:0.0,confidence:0.0,output_midi:-1.0}}
-pub struct MobileEngine { engine:Engine, rx:Option<Consumer<PitchFrame>>, settings:Settings, enabled:bool, fade:usize, latest:Telemetry }
+pub struct MobileEngine { engine:Engine, rx:Option<Consumer<PitchFrame>>, settings:Settings, enabled:bool, fade:usize, latest:Telemetry, tier:QualityTier, formant:f32, transition:Option<f32>, tracking:f32 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn skato_create(rate:u32)->*mut MobileEngine {
+pub extern "C" fn skato_create(rate:u32)->*mut MobileEngine {skato_create_configured(rate,0,1)}
+#[unsafe(no_mangle)]
+pub extern "C" fn skato_create_configured(rate:u32,latency:i32,range:i32)->*mut MobileEngine {
     if !(44100..=192000).contains(&rate) {return std::ptr::null_mut();}
-    let mut engine=Engine::new(EngineConfig{sample_rate:rate as f32,channels:1,max_block:4096,latency_mode:LatencyMode::Live,voice_range:VoiceRange::AltoTenor,..EngineConfig::default()});
+    let mut engine=Engine::new(EngineConfig{sample_rate:rate as f32,channels:1,max_block:4096,latency_mode:match latency{1=>LatencyMode::LivePlus,2=>LatencyMode::Studio,_=>LatencyMode::Live},voice_range:match range{0=>VoiceRange::LowMale,2=>VoiceRange::Soprano,3=>VoiceRange::Wide,_=>VoiceRange::AltoTenor},..EngineConfig::default()});
     let settings=Settings{engine:EngineKind::Natural,tier:QualityTier::Hq,humanize:35.0,flex_tune:10.0,preserve_vibrato:true,ignore_vibrato:true,retune_ms:35.0,amount:0.85,snap_min_cents:3.0,..Settings::default()};
     engine.set_settings(&settings);
     let rx=engine.take_telemetry();engine.set_telemetry_enabled(true);
-    Box::into_raw(Box::new(MobileEngine{engine,rx,settings,enabled:false,fade:0,latest:empty()}))
+    Box::into_raw(Box::new(MobileEngine{engine,rx,settings,enabled:false,fade:0,latest:empty(),tier:QualityTier::Hq,formant:0.0,transition:None,tracking:50.0}))
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn skato_destroy(p:*mut MobileEngine){if !p.is_null(){drop(unsafe{Box::from_raw(p)});}}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn skato_latency(p:*const MobileEngine)->u32{unsafe{p.as_ref()}.map_or(0,|p|p.engine.latency_samples())}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn skato_advanced(p:*mut MobileEngine,tier:i32,formant:f32,transition:f32,tracking:f32){
+    let Some(p)=(unsafe{p.as_mut()})else{return};
+    p.tier=match tier{0=>QualityTier::Eco,2=>QualityTier::Max,_=>QualityTier::Hq};
+    p.formant=if formant.is_finite(){formant.clamp(-3.0,3.0)}else{0.0};
+    p.transition=if transition.is_finite()&&transition>=0.0{Some(transition.clamp(0.0,200.0))}else{None};
+    p.tracking=if tracking.is_finite(){tracking.clamp(0.0,100.0)}else{50.0};
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize,enabled:i32,key:i32,mode:i32,amount:f32,speed:f32,humanize:f32,flex:f32,vibrato:f32,classic:i32,telemetry:*mut Telemetry){
     let Some(p)=(unsafe{p.as_mut()})else{return};
@@ -33,6 +43,7 @@ pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize
         p.enabled=true;p.fade=0;p.latest=empty();
     }
     let mut s=p.settings;
+    s.tier=p.tier;s.formant_st=p.formant;s.transition_ms=p.transition;s.tracking=p.tracking;
     s.key=key.clamp(0,11) as u8;
     s.scale=match mode{1=>ScaleKind::Major,2=>ScaleKind::NaturalMinor,_=>ScaleKind::Chromatic};
     s.note_states=s.scale.note_states(s.key);
@@ -65,6 +76,28 @@ mod tests{
             assert!((frame.target_midi-57.0).abs()<0.1,"target {}",frame.target_midi);
             skato_destroy(p);
         }
+    }
+    #[test]fn max_quality_modes_and_controls(){
+        for latency in [0,1,2]{
+            let p=skato_create_configured(48000,latency,1);assert!(!p.is_null());
+            let mut frame=empty();let mut x=[0.0f32;128];let mut last=0.0;let mut crossings=0;let mut sample=0usize;
+            unsafe{
+                skato_advanced(p,2,0.0,-1.0,50.0);
+                assert!(skato_latency(p)>0);
+                for block in 0..750{
+                    for v in &mut x{*v=0.25*(std::f64::consts::TAU*229.0*sample as f64/48000.0).sin() as f32;sample+=1;}
+                    skato_process(p,x.as_mut_ptr(),x.len(),1,0,1,1.0,0.0,0.0,0.0,0.0,0,&mut frame);
+                    for &v in &x{assert!(v.is_finite());if block>=375&&last<=0.0&&v>0.0{crossings+=1;}last=v;}
+                }
+                assert_eq!((*p).settings.tier,QualityTier::Max);
+                assert!((crossings as i32-220).abs()<=5,"mode {latency}, measured {crossings}");
+                skato_advanced(p,2,1.5,35.0,65.0);
+                skato_process(p,x.as_mut_ptr(),x.len(),1,0,1,1.0,20.0,10.0,0.0,1.0,0,&mut frame);
+                assert_eq!((*p).settings.formant_st,1.5);assert_eq!((*p).settings.transition_ms,Some(35.0));assert_eq!((*p).settings.tracking,65.0);
+                assert!(x.iter().all(|v|v.is_finite()));skato_destroy(p);
+            }
+        }
+        for range in 0..4{let p=skato_create_configured(44100,0,range);assert!(!p.is_null());unsafe{skato_destroy(p);}}
     }
     #[test]fn measured_waveform_moves_toward_target(){
         for classic in [0,1] {

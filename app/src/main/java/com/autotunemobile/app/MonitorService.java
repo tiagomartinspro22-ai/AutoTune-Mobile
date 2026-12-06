@@ -7,8 +7,9 @@ import android.os.*;
 
 public class MonitorService extends Service {
  static {System.loadLibrary("vocal");}
- static native String nativeStart(int input,int output,int channel,int bursts,boolean mix);
+ static native String nativeStart(int input,int output,int channel,int bursts,boolean mix,int latency,int range);
  static native void nativeStop();
+ static native void nativeAdvanced(int quality,float formant,float transition,float tracking);
  static native void nativeGain(float gain);
  static native void nativeTune(boolean on,int key,int mode,float amount,float speed,float humanize,float flex,float vibrato,boolean classic);
  static native void nativeFx(float comp,float space,float echo,float tone,float bpm,float duck,float warmth);
@@ -26,6 +27,8 @@ public class MonitorService extends Service {
  static boolean tune=false;
  static int key=0,scale=0,amount=100,speed=12,gain=25,humanize=10,flex=0,vibrato=65,comp=0,space=0,echo=0,tone=0;
  static boolean classic=false,tempoSync=false;
+ static int quality=2,latency=0,range=1,formant=0,transition=0,tracking=50;
+ static boolean linkedTransition=true;
  static int bpm=120,duck=0,warmth=0,presetIndex=-1;
  private AudioManager manager;
  private final Handler h=new Handler(Looper.getMainLooper());
@@ -38,7 +41,7 @@ public class MonitorService extends Service {
    for(AudioDeviceInfo d:removed)if(d.getId()==inputId||d.getId()==outputId){finish("Carte son deconnectee");return;}
   }
  };
- static void applySettings(){nativeTune(tune,key,scale,amount/100f,speed,humanize,flex,vibrato/100f,classic);nativeFx(comp/100f,space/100f,echo/100f,tone/100f,tempoSync?bpm:0,duck/100f,warmth/100f);nativeGain(gain/100f);}
+ static void applySettings(){nativeAdvanced(quality,formant/10f,linkedTransition?-1:transition,tracking);nativeTune(tune,key,scale,amount/100f,speed,humanize,flex,vibrato/100f,classic);nativeFx(comp/100f,space/100f,echo/100f,tone/100f,tempoSync?bpm:0,duck/100f,warmth/100f);nativeGain(gain/100f);}
  @Override public void onCreate(){super.onCreate();manager=(AudioManager)getSystemService(AUDIO_SERVICE);manager.registerAudioDeviceCallback(devices,h);}
  private Notification notification(){
   NotificationManager nm=getSystemService(NotificationManager.class);
@@ -57,7 +60,7 @@ public class MonitorService extends Service {
    channel=intent.getIntExtra("channel",0);bursts=intent.getIntExtra("bursts",2);mix=intent.getBooleanExtra("mix",true);
    if(inputId<0||outputId<0){finish("Route USB invalide");return START_NOT_STICKY;}
    applySettings();
-   String r=nativeStart(inputId,outputId,channel,bursts,mix);
+   String r=nativeStart(inputId,outputId,channel,bursts,mix,latency,range);
    starting=false;
    if(!"OK".equals(r)){finish(r);return START_NOT_STICKY;}
    running=true;applySettings();

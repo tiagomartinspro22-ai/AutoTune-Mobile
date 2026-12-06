@@ -12,7 +12,8 @@
 #include "take_recorder.hpp"
 extern "C" {
 struct SkatoTelemetry {float hz,target_midi,cents_error,confidence,output_midi;};
-void* skato_create(uint32_t rate);
+void* skato_create_configured(uint32_t rate,int latency,int range);
+void skato_advanced(void*,int,float,float,float);
 void skato_destroy(void*);
 uint32_t skato_latency(const void*);
 void skato_process(void*,float*,size_t,int,int,int,float,float,float,float,float,int,SkatoTelemetry*);
@@ -31,6 +32,8 @@ std::array<float,8192> mono{};
 std::atomic<bool> tuning{false};
 std::atomic<int> key{0},mode{0},note{-1},freq10{0},cents10{0},confidence{0};
 std::atomic<float> strength{1.f},speedMs{12.f},humanize{10.f},flexTune{0.f},vibrato{.65f};
+std::atomic<int> quality{1};
+std::atomic<float> formant{0},transition{-1},tracking{50};
 std::atomic<int> classic{0},outputMidi100{-100},rateNow{48000};
 std::atomic<float> bpm{0},duck{0},warmth{0};
 std::atomic<float> comp{0},space{0},echo{0},tone{0};
@@ -57,7 +60,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   capture[i].raw=x;
  }
  SkatoTelemetry t{0,-1,0,0,-1};
- if(skato && n>0)skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),humanize.load(),flexTune.load(),vibrato.load(),classic.load(),&t);
+ if(skato && n>0){skato_advanced(skato,quality.load(),formant.load(),transition.load(),tracking.load());skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),humanize.load(),flexTune.load(),vibrato.load(),classic.load(),&t);}
  vocalfx::Params fx{comp.load(),space.load(),echo.load(),tone.load(),bpm.load(),duck.load(),warmth.load()};
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
@@ -96,7 +99,7 @@ aaudio_result_t openStream(AAudioStream** stream, bool output,int device,int rat
  AAudioStreamBuilder_delete(b);return r;
 }
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStart(JNIEnv* env,jobject,jint inputId,jint outputId,jint channel,jint bursts,jboolean mix){
+extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStart(JNIEnv* env,jobject,jint inputId,jint outputId,jint channel,jint bursts,jboolean mix,jint latency,jint range){
  std::lock_guard<std::mutex> lock(lifecycle); closeAll();error=0;shortReads=0;peak=0;gain=0.25f;
  auto fail=[&](const char* stage,int r){char s[180];snprintf(s,sizeof(s),"%s: %s (%d)",stage,AAudio_convertResultToText(r),r);closeAll();return env->NewStringUTF(s);};
  auto r=openStream(&out,true,outputId,0,2,!mix);
@@ -112,7 +115,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  return fail("Format incompatible",AAUDIO_ERROR_INVALID_FORMAT);
  if(AAudioStream_getDeviceId(in)!=inputId || AAudioStream_getDeviceId(out)!=outputId) return fail("Route USB non obtenue",AAUDIO_ERROR_UNAVAILABLE);
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
- skato=skato_create(rate);
+ skato=skato_create_configured(rate,latency,range);
  if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
  rack.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
@@ -142,8 +145,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  if(target>=0)snprintf(targetName,sizeof(targetName),"%s%d",names[target%12],target/12-1);
  if(!in||!out) return env->NewStringUTF("Arrete");
  int rate=AAudioStream_getSampleRate(out),b=AAudioStream_getBufferSizeInFrames(out),ib=AAudioStream_getBufferSizeInFrames(in);
- snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression %.0f %%\nSkatotune Live %s HQ : %.2f ms DSP (hors USB)",
- active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",100.0*comp.load(),classic.load()?"Classic":"PSOLA",1000.0*dspLatency.load()/rate);
+ snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression %.0f %%\nSkatotune %s %s : %.2f ms DSP (hors USB)",
+ active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",100.0*comp.load(),classic.load()?"Classic":"PSOLA",quality.load()==2?"MAX":quality.load()==0?"Eco":"HQ",1000.0*dspLatency.load()/rate);
  return env->NewStringUTF(s);
 }
 
@@ -153,3 +156,5 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecordStop(JNIEnv* env,jclass){std::lock_guard<std::mutex> lock(lifecycle);if(recorder.pending())lastTake=recorder.stop();return env->NewStringUTF(lastTake.c_str());}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecording(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);return recorder.pending()?JNI_TRUE:JNI_FALSE;}
+
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeAdvanced(JNIEnv*,jclass,jint q,jfloat f,jfloat tr,jfloat track){quality.store(std::clamp(int(q),0,2));formant.store(std::clamp(f,-3.f,3.f));transition.store(std::clamp(tr,-1.f,200.f));tracking.store(std::clamp(track,0.f,100.f));}
