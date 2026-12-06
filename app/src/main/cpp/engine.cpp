@@ -152,4 +152,4 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService
  const char* s=env->GetStringUTFChars(path,nullptr);if(!s)return JNI_FALSE;std::string dir(s);env->ReleaseStringUTFChars(path,s);lastTake.clear();return recorder.start(dir,rateNow.load())?JNI_TRUE:JNI_FALSE;
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecordStop(JNIEnv* env,jclass){std::lock_guard<std::mutex> lock(lifecycle);if(recorder.pending())lastTake=recorder.stop();return env->NewStringUTF(lastTake.c_str());}
-extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecording(JNIEnv*,jclass){return recorder.recording()?JNI_TRUE:JNI_FALSE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeRecording(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);return recorder.pending()?JNI_TRUE:JNI_FALSE;}
