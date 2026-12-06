@@ -1,0 +1,7 @@
+package com.autotunemobile.app;
+import java.io.*;import java.nio.file.*;import java.util.*;
+public class MasterExportTest{
+ static void wav(File f,int rate,int frames,int value)throws Exception{try(OutputStream o=new FileOutputStream(f)){int n=frames*2;VocalEngineer.text(o,"RIFF");VocalEngineer.le(o,36+n,4);VocalEngineer.text(o,"WAVEfmt ");VocalEngineer.le(o,16,4);VocalEngineer.le(o,1,2);VocalEngineer.le(o,1,2);VocalEngineer.le(o,rate,4);VocalEngineer.le(o,rate*2,4);VocalEngineer.le(o,2,2);VocalEngineer.le(o,16,2);VocalEngineer.text(o,"data");VocalEngineer.le(o,n,4);for(int i=0;i<frames;i++)VocalEngineer.le(o,value,2);}}
+ static void check(boolean b){if(!b)throw new AssertionError();}
+ public static void main(String[] args)throws Exception{File d=Files.createTempDirectory("master").toFile(),a=new File(d,"a.wav"),b=new File(d,"b.wav"),out=new File(d,"out.wav");wav(a,24000,96,24576);wav(b,48000,96,24576);MasterExport.Result r=MasterExport.render(Arrays.asList(new MasterExport.Track(a,0,100),new MasterExport.Track(b,2,100)),out);VocalEngineer.Format f=VocalEngineer.format(out);check(f.rate==48000&&f.ch==2&&f.bits==24&&f.frames()==192);check(Math.abs(r.peak-1.5)<.00001&&r.gain<1);try(InputStream in=VocalEngineer.audio(out,f)){for(int i=0;i<192;i++){double expected=(i<96?.75:1.5)*r.gain;check(Math.abs(VocalEngineer.sample(in,24)-expected)<.00001);check(Math.abs(VocalEngineer.sample(in,24)-expected)<.00001);}}System.out.println("Mix offsets, sample-rate conversion, stereo and peak protection OK");}
+}
