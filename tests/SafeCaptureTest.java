@@ -1,0 +1,7 @@
+package com.autotunemobile.app;
+import java.io.*;import java.nio.file.*;
+public class SafeCaptureTest{
+ static void wav(File f)throws Exception{try(OutputStream o=new FileOutputStream(f)){VocalEngineer.text(o,"RIFF");VocalEngineer.le(o,36+24,4);VocalEngineer.text(o,"WAVEfmt ");VocalEngineer.le(o,16,4);VocalEngineer.le(o,1,2);VocalEngineer.le(o,1,2);VocalEngineer.le(o,8000,4);VocalEngineer.le(o,24000,4);VocalEngineer.le(o,3,2);VocalEngineer.le(o,24,2);VocalEngineer.text(o,"data");VocalEngineer.le(o,24,4);for(int i=0;i<8;i++)VocalEngineer.le(o,i,3);}}
+ static void check(boolean b){if(!b)throw new AssertionError();}
+ public static void main(String[] args)throws Exception{File p=Files.createTempDirectory("safe").toFile(),empty=EmptyTrack.create(p),a=SafeCapture.create(p,150),b=SafeCapture.create(p,200);check(!a.equals(b));check(!SafeCapture.valid(a));try{SafeCapture.fill(empty,a);throw new AssertionError();}catch(IOException expected){}check(EmptyTrack.visible(empty.getParentFile()));wav(new File(a,"raw.wav"));wav(new File(a,"wet.wav"));check(SafeCapture.valid(a));File filled=SafeCapture.fill(empty,a);check(SafeCapture.valid(filled.getParentFile()));check(ClipOffset.read(filled.getParentFile())==150);check(SafeCapture.valid(a));SafeCapture.merged(a);check(SafeCapture.hidden(a)&&SafeCapture.valid(a));check(TrackEdit.leaves(empty.getParentFile()).size()==1);System.out.println("Unique capture, validation, original retained and empty lane publication OK");}
+}

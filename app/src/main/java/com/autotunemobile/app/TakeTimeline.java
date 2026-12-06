@@ -71,7 +71,7 @@ final class TakeTimeline extends View {
    case MotionEvent.ACTION_DOWN:
     removeCallbacks(hold);downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;longPressed=false;beforeTouch=position;heldRow=downY>=d(HEADER)?(int)((downY-d(HEADER))/d(ROW)):-1;if(live==null&&heldRow>=0&&heldRow<clips.size())postDelayed(hold,ViewConfiguration.getLongPressTimeout());else heldRow=-1;
     scrub=live==null&&downY<d(HEADER+clips.size()*ROW)&&downX>=labelWidth()&&(downY<=d(HEADER)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
-    if(scrub){getParent().requestDisallowInterceptTouchEvent(true);if(downY>d(HEADER)){int row=(int)((downY-d(HEADER))/d(ROW));if(row>=0&&row<clips.size())listener.select(row);}setPosition(atX(downX));}return true;
+    if(scrub){getParent().requestDisallowInterceptTouchEvent(true);setPosition(atX(downX));}return true;
    case MotionEvent.ACTION_MOVE:
     if(longPressed)return true;if(Math.abs(e.getX()-downX)>d(8)||Math.abs(e.getY()-downY)>d(8))removeCallbacks(hold);
     if(scrub){float x=e.getX();if(x>getWidth()-d(18))scroll=Math.min(ClipOffset.MAX/1000f-secondsVisible(),scroll+.2f);else if(x<labelWidth()+d(18))scroll=Math.max(0,scroll-.2f);setPosition(atX(x));invalidate();return true;}
