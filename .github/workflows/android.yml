@@ -106,7 +106,7 @@ jobs:
       - name: Print full Android Lint report on failure
         if: failure()
         run: |
-          if [ -f app/build/reports/lint-results-debug.txt ]; then cat app/build/reports/lint-results-debug.txt; fi
+          find app/build -type f -name "lint-results-debug.txt" -print -exec cat {} \\;
       - uses: actions/upload-artifact@v4
         with:
           name: AutoTune-Mobile-Alpha13.6-Audient-Optical
