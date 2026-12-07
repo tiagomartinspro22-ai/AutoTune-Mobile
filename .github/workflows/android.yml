@@ -57,6 +57,10 @@ jobs:
         run: javac -d /tmp/wavrecovery app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,WavRecovery}.java tests/WavRecoveryTest.java && java -cp /tmp/wavrecovery com.autotunemobile.app.WavRecoveryTest
       - name: Test safe recording publication
         run: javac -d /tmp/safecapture app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,PunchEdit,TrackEdit,EmptyTrack,SafeCapture}.java tests/SafeCaptureTest.java && java -cp /tmp/safecapture com.autotunemobile.app.SafeCaptureTest
+      - name: Test synchronized cover pair and export exclusion
+        run: javac -d /tmp/coverpair app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,CoverPair}.java tests/CoverPairTest.java && java -cp /tmp/coverpair com.autotunemobile.app.CoverPairTest
+      - name: Test Cover server syntax
+        run: python3 -m py_compile cover-server/server.py
       - name: Test non-destructive track edits
         run: javac -d /tmp/trackedit app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,PunchEdit,TrackEdit}.java tests/TrackEditTest.java && java -cp /tmp/trackedit com.autotunemobile.app.TrackEditTest
       - name: Test persistent empty lanes
@@ -91,6 +95,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha12.4-Voice-Lab
+          name: AutoTune-Mobile-Alpha13.0-Cover-Studio
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
