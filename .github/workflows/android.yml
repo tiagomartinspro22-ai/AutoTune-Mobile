@@ -82,11 +82,15 @@ jobs:
           DAISY=app/src/main/cpp/vendor/daisysp/Source
           g++ -std=c++17 -O3 -Iapp/src/main/cpp/vendor/stretch -Iapp/src/main/cpp/vendor/linear/include -I"$DAISY" -I"$DAISY/Utility" tests/creative_test.cpp "$DAISY/Effects/flanger.cpp" "$DAISY/Effects/phaser.cpp" "$DAISY/Filters/svf.cpp" -o /tmp/creative_test
           /tmp/creative_test
+      - name: Test Voice Lab spectral timbre and pitch
+        run: |
+          g++ -std=c++17 -O3 -Iapp/src/main/cpp/vendor/stretch -Iapp/src/main/cpp/vendor/linear/include tests/timbre_test.cpp -o /tmp/timbre_test
+          /tmp/timbre_test
       - name: Build pinned Skatotune DSP and test C ABI
         run: bash scripts/build-skato.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha12.3-Daisy-Voice
+          name: AutoTune-Mobile-Alpha12.4-Voice-Lab
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

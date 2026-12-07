@@ -136,6 +136,7 @@ final class ProjectPanel extends LinearLayout {
     actions.add("Réduire le bruit · doux");handlers.add(()->editTrack(src,VocalEngineer.CLEAN));
     actions.add("Compression · dynamique");handlers.add(()->editTrack(src,VocalEngineer.COMP));
     actions.add("AutoMix · nettoyer et équilibrer");handlers.add(()->editTrack(src,VocalEngineer.MIX));
+    actions.add("Voice Lab · timbre et harmonies");handlers.add(()->showTimbre(src));
     actions.add("Creative Voice · appliquer un effet");handlers.add(()->showCreativeEffects(src));
     actions.add("Nettoyage neuronal · DeepFilterNet (essai)");handlers.add(()->creativeRender(src,99));
     actions.add("Harmonies spectrales · Studio / Ultra");handlers.add(()->new android.app.AlertDialog.Builder(host).setTitle("Harmonies hors ligne").setItems(new String[]{"Angel · octave haute","Demon · octave basse","Eternal Choir · quinte et octave"},(d,w)->creativeRender(src,new int[]{1,2,8}[w])).setNegativeButton("Annuler",null).show());
@@ -144,6 +145,29 @@ final class ProjectPanel extends LinearLayout {
   actions.add("Supprimer la piste");handlers.add(()->new android.app.AlertDialog.Builder(host).setTitle("Supprimer cette piste ?").setMessage("L’original reste récupérable avec Annuler la dernière édition.").setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(d,w)->editTrack(src,-2)).show());
   actions.add("Annuler la dernière édition");handlers.add(()->undoTrackEdit());
   new android.app.AlertDialog.Builder(host).setTitle(EmptyTrack.is(src)?"Piste vide":src.getName().equals("instrumental.audio")?"Instrumentale":"Éditer la voix").setItems(actions.toArray(new String[0]),(d,w)->handlers.get(w).run()).setNegativeButton("Fermer",null).show();
+ }
+
+ void voiceLabShortcut(){if(!canRecord())return;int row=laneSelection();File file=row>=0&&row<laneFiles.size()?laneFiles.get(row):null;if(!EmptyTrack.audio(file)||file.getName().equals("instrumental.audio")){Toast.makeText(host,"Sélectionne une voix enregistrée dans la timeline",Toast.LENGTH_SHORT).show();return;}showTimbre(file);}
+ private void showTimbre(File src){
+  if(!canRecord()||!laneFiles.contains(src))return;
+  new android.app.AlertDialog.Builder(host).setTitle("Voice Lab · choisir une couleur").setItems(CreativeRender.TIMBRE_NAMES,(d,w)->timbreSettings(src,w)).setNegativeButton("Annuler",null).show();
+ }
+ private SeekBar labKnob(LinearLayout panel,String label,int min,int max,int value,boolean percent){
+  TextView info=StudioUi.label(host,label+" : "+value+(percent?" %":" st"),14,StudioUi.FG);panel.addView(info);SeekBar slider=new SeekBar(host);slider.setMax(max-min);slider.setProgress(value-min);panel.addView(slider);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean u){info.setText(label+" : "+(v+min)+(percent?" %":" st"));}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});return slider;
+ }
+ private void timbreSettings(File src,int index){
+  if(!canRecord()||!laneFiles.contains(src))return;int[] preset=CreativeRender.TIMBRE[index];
+  LinearLayout panel=new LinearLayout(host);panel.setOrientation(VERTICAL);int pad=StudioUi.dp(host,16);panel.setPadding(pad,pad,pad,pad);
+  panel.addView(StudioUi.label(host,"Change la couleur vocale indépendamment de la hauteur. Rendu hors ligne, original conservé.",13,StudioUi.MUTED));
+  SeekBar pitch=labKnob(panel,"Hauteur",-12,12,preset[0],false),formants=labKnob(panel,"Formants",-6,6,preset[1],false),mix=labKnob(panel,"Mélange",0,100,preset[2],true),harmony=labKnob(panel,"Deuxième voix (0 = OFF)",-12,12,preset[3],false);
+  CheckBox preserve=new CheckBox(host);preserve.setText("Compenser les formants lors du changement de hauteur");preserve.setChecked(true);panel.addView(preserve);
+  Spinner quality=new Spinner(host);ArrayAdapter<String> choices=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,new String[]{"Studio","Ultra"});choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(choices);quality.setSelection(1);panel.addView(quality);
+  ScrollView scroll=new ScrollView(host);scroll.addView(panel);new android.app.AlertDialog.Builder(host).setTitle(CreativeRender.TIMBRE_NAMES[index]).setView(scroll).setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->renderTimbre(src,pitch.getProgress()-12,formants.getProgress()-6,mix.getProgress(),harmony.getProgress()-12,preserve.isChecked(),quality.getSelectedItemPosition()+1)).show();
+ }
+ private void renderTimbre(File src,int pitch,int formants,int mix,int harmony,boolean preserve,int quality){
+  if(!canRecord()||!laneFiles.contains(src))return;if(mix==0||(pitch==0&&formants==0&&harmony==0)){Toast.makeText(host,"Aucune transformation à appliquer",Toast.LENGTH_SHORT).show();return;}
+  stopPlayback();rendering=true;int volume=level(src);message.setText("Voice Lab · transformation du timbre…");update();
+  io.execute(()->{File out=null;String status;try{out=CreativeRender.timbre(src,pitch,formants,mix,harmony,preserve,quality);status="Timbre appliqué · original conservé";}catch(Exception|LinkageError|OutOfMemoryError ex){status="Voice Lab : "+ex.getMessage();}final File result=out;final String msg=status;host.runOnUiThread(()->{rendering=false;if(host.isDestroyed())return;if(result!=null){levels.put(result,volume);host.getPreferences(Activity.MODE_PRIVATE).edit().putInt("vol:"+result.getAbsolutePath(),volume).apply();armedTrack=null;refreshTakes();if(wavs.contains(result))takes.setSelection(wavs.indexOf(result));updateArmed();}message.setText(msg);update();new android.app.AlertDialog.Builder(host).setTitle("Voice Lab").setMessage(msg).setPositiveButton("OK",null).show();});});
  }
  private void showCreativeEffects(File src){String[] names=Arrays.copyOfRange(CreativeRender.NAMES,1,CreativeRender.NAMES.length);new android.app.AlertDialog.Builder(host).setTitle("Appliquer à cette voix").setItems(names,(d,w)->{int effect=w+1;LinearLayout panel=new LinearLayout(host);panel.setOrientation(VERTICAL);int pad=StudioUi.dp(host,16);panel.setPadding(pad,pad,pad,pad);TextView value=StudioUi.label(host,"Intensité : "+MonitorService.creativeAmount+" %",14,StudioUi.FG);panel.addView(value);SeekBar amount=new SeekBar(host);amount.setMax(100);amount.setProgress(MonitorService.creativeAmount);panel.addView(amount);amount.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean u){value.setText("Intensité : "+v+" %");}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});new android.app.AlertDialog.Builder(host).setTitle(CreativeRender.NAMES[effect]).setView(panel).setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(x,y)->creativeRender(src,100+effect,amount.getProgress())).show();}).setNegativeButton("Annuler",null).show();}
  private void creativeRender(File src,int mode){creativeRender(src,mode,MonitorService.creativeAmount);}

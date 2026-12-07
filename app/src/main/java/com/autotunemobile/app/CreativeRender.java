@@ -6,6 +6,7 @@ import android.content.Context;
 final class CreativeRender {
  static {System.loadLibrary("vocal");}
  static native float[] nativeShift(float[] samples,int rate,float semi,int quality);
+ static native float[] nativeTimbre(float[] samples,int rate,float pitch,float formants,boolean preserve,int quality);
  private static native long nativeCreativeOpen(int rate,int mode,float amount,int quality,float speed,float width);
  private static native boolean nativeCreativeBlock(long handle,float[] samples,int frames);
  private static native void nativeCreativeClose(long handle);
@@ -39,6 +40,28 @@ final class CreativeRender {
  static void renderRack(File src,File dst,int mode,int quality,float amount,float speed,float width)throws IOException{
   VocalEngineer.Format f=VocalEngineer.format(src);if(mode<1||mode>=NAMES.length)throw new IOException("Effet inconnu");if(f.frames()*6>512L*1024*1024)throw new IOException("Rendu trop volumineux");long handle=nativeCreativeOpen(f.rate,mode,amount,quality,speed,width);if(handle==0)throw new IOException("Moteur créatif indisponible");
   try{try(InputStream in=VocalEngineer.audio(src,f);OutputStream out=new BufferedOutputStream(new FileOutputStream(dst),65536)){wavHeader(out,f.rate,2,f.frames());float[] block=new float[4096];long remain=f.frames();while(remain>0){int n=(int)Math.min(2048,remain);for(int i=0;i<n;i++){block[2*i]=(float)VocalEngineer.sample(in,f.bits);block[2*i+1]=f.ch==2?(float)VocalEngineer.sample(in,f.bits):block[2*i];}if(!nativeCreativeBlock(handle,block,n))throw new IOException("Erreur de rendu créatif");for(int i=0;i<n*2;i++)sample(out,block[i]);remain-=n;if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();}}WavImport.validate(dst);}finally{nativeCreativeClose(handle);}
+ }
+
+ static final String[] TIMBRE_NAMES={"Timbre personnel","Velvet Deep","Silk Bright","Moon Twin","Crystal Harmony","Twin Octaves"};
+ // pitch, formants, mix percent, harmony interval (0 = single shifted voice)
+ static final int[][] TIMBRE={{0,0,100,0},{0,-3,100,0},{0,3,100,0},{0,-2,40,0},{7,0,35,12},{-12,0,35,12}};
+ static float[] timbreArray(float[] x,int rate,float pitch,float formants,boolean preserve,int quality)throws IOException{
+  if(pitch==0&&formants==0)return x;
+  float[] y=nativeTimbre(x,rate,pitch,formants,preserve,quality);if(y==null||y.length!=x.length)throw new IOException("Transformation spectrale impossible");return y;
+ }
+ static File timbre(File source,int pitch,int formants,int mix,int harmony,boolean preserve,int quality)throws IOException{
+  if(Math.abs(pitch)>12||Math.abs(formants)>6||mix<0||mix>100||Math.abs(harmony)>12)throw new IOException("Réglage de timbre invalide");
+  VocalEngineer.Format f=VocalEngineer.format(source);if(f.frames()>Math.min(6000000L,f.rate*120L))throw new IOException("Atelier limité à deux minutes à 48 kHz ; coupe les longues prises");
+  File original=source.getParentFile(),root=TrackEdit.node(original),stage=TrackEdit.stage(root),d=TrackEdit.slot(stage,0),dst=new File(d,source.getName().equals("raw.wav")?"external.wav":source.getName());
+  int n=(int)f.frames();float[] l=new float[n],r=f.ch==2?new float[n]:l;
+  try(InputStream in=VocalEngineer.audio(source,f)){for(int i=0;i<n;i++){l[i]=(float)VocalEngineer.sample(in,f.bits);if(f.ch==2)r[i]=(float)VocalEngineer.sample(in,f.bits);}}
+  float[] a,b;int channels=harmony!=0?2:f.ch;
+  if(harmony!=0){float[] mono=new float[n];for(int i=0;i<n;i++)mono[i]=(l[i]+r[i])*.5f;a=timbreArray(mono,f.rate,pitch,formants,preserve,quality);b=timbreArray(mono,f.rate,harmony,formants,preserve,quality);}
+  else{a=timbreArray(l,f.rate,pitch,formants,preserve,quality);b=f.ch==2?timbreArray(r,f.rate,pitch,formants,preserve,quality):a;}
+  double amount=mix/100.0,peak=0;for(int i=0;i<n;i++){if((i&8191)==0&&Thread.currentThread().isInterrupted())throw new InterruptedIOException();peak=Math.max(peak,Math.max(Math.abs(l[i]*(1-amount)+a[i]*amount),Math.abs(r[i]*(1-amount)+b[i]*amount)));}
+  if(!Double.isFinite(peak))throw new IOException("Rendu invalide");double gain=peak>.95?.95/peak:1;
+  try(OutputStream out=new BufferedOutputStream(new FileOutputStream(dst),65536)){wavHeader(out,f.rate,channels,n);for(int i=0;i<n;i++){sample(out,gain*(l[i]*(1-amount)+a[i]*amount));if(channels==2)sample(out,gain*(r[i]*(1-amount)+b[i]*amount));}if((n*channels*3L&1)!=0)out.write(0);}
+  WavImport.validate(dst);if(source.getName().equals("wet.wav")&&new File(original,"raw.wav").isFile())TrackEdit.copy(new File(original,"raw.wav"),new File(d,"raw.wav"));ClipOffset.write(d,ClipOffset.read(original));TrackEdit.publish(root,stage,1);return dst;
  }
  static File apply(Context context,File source,int mode,int quality,float amount,float speed,float width)throws Exception{
   File original=source.getParentFile(),root=TrackEdit.node(original),stage=TrackEdit.stage(root),d=TrackEdit.slot(stage,0),dst=new File(d,mode>=101&&source.getName().equals("raw.wav")?"external.wav":source.getName());
