@@ -59,6 +59,8 @@ jobs:
         run: javac -d /tmp/safecapture app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,PunchEdit,TrackEdit,EmptyTrack,SafeCapture}.java tests/SafeCaptureTest.java && java -cp /tmp/safecapture com.autotunemobile.app.SafeCaptureTest
       - name: Test synchronized cover pair and export exclusion
         run: javac -d /tmp/coverpair app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,ClipOffset,CoverPair}.java tests/CoverPairTest.java && java -cp /tmp/coverpair com.autotunemobile.app.CoverPairTest
+      - name: Test cover audio identity and silence detection
+        run: javac -d /tmp/coverquality app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,CoverQuality}.java tests/CoverQualityTest.java && java -cp /tmp/coverquality com.autotunemobile.app.CoverQualityTest
       - name: Test Cover server syntax
         run: python3 -m py_compile cover-server/server.py
       - name: Test non-destructive track edits
@@ -97,6 +99,6 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha13.1-Cover-Offline
+          name: AutoTune-Mobile-Alpha13.2-Cover-Audition-Fix
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

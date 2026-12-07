@@ -1,0 +1,7 @@
+package com.autotunemobile.app;
+import java.io.*;import java.nio.file.*;
+public class CoverQualityTest {
+ static void wav(File f,int mode)throws IOException{int n=44100;try(OutputStream o=new BufferedOutputStream(new FileOutputStream(f))){VocalEngineer.text(o,"RIFF");VocalEngineer.le(o,36+n*4,4);VocalEngineer.text(o,"WAVEfmt ");VocalEngineer.le(o,16,4);VocalEngineer.le(o,1,2);VocalEngineer.le(o,2,2);VocalEngineer.le(o,44100,4);VocalEngineer.le(o,176400,4);VocalEngineer.le(o,4,2);VocalEngineer.le(o,16,2);VocalEngineer.text(o,"data");VocalEngineer.le(o,n*4,4);for(int i=0;i<n;i++){double music=.25*Math.sin(i*2*Math.PI*440/44100),voice=.18*Math.sin(i*2*Math.PI*190/44100);double x=mode==0?music+voice:mode==1?.5*(music+voice):mode==2?music:0;for(int c=0;c<2;c++)VocalEngineer.le(o,Math.round(x*32767),2);}}}
+ static void check(boolean b){if(!b)throw new AssertionError();}
+ public static void main(String[] args)throws Exception{File dir=Files.createTempDirectory("quality").toFile(),a=new File(dir,"a.wav"),b=new File(dir,"b.wav");wav(a,0);wav(b,1);check(CoverQuality.inspect(a,b).copy());try{CoverQuality.requireDistinct(a,b);throw new AssertionError();}catch(IOException expected){}wav(b,3);check(CoverQuality.inspect(a,b).silent());try{CoverQuality.requireDistinct(a,b);throw new AssertionError();}catch(IOException expected){}wav(b,2);check(CoverQuality.requireDistinct(a,b).relativeDifference>.2);System.out.println("Reject volume-scaled copy and silence; accept distinct accompaniment");}
+}

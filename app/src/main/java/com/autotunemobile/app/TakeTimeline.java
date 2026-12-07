@@ -14,6 +14,7 @@ final class TakeTimeline extends View {
  }
  interface Listener{void select(int row);void seek(float seconds);void addTrack();void context(int row);}
  private final Paint p=new Paint(3);private final Listener listener;
+ private int coverOriginalRow=-1,coverBackingRow=-1;private boolean coverGuide=true;
  private List<Clip> clips=Collections.emptyList();private int selected=-1;private float position=0,scroll=0,downX,downY,originScroll;private boolean drag,scrub,longPressed;
  private float beforeTouch;
  private int heldRow=-1;
@@ -24,6 +25,8 @@ final class TakeTimeline extends View {
  boolean isScrubbing(){return scrub;}
  private final ArrayList<Float> livePeaks=new ArrayList<>();
  TakeTimeline(Context c,Listener l){super(c);listener=l;setBackgroundColor(0xff08080c);setContentDescription("Vue des prises audio, sélectionner une ligne pour écouter");}
+ void setCoverAudible(int original,int backing,boolean guide){coverOriginalRow=original;coverBackingRow=backing;coverGuide=guide;invalidate();}
+ private boolean coverMuted(int i){return i==coverOriginalRow&&!coverGuide||i==coverBackingRow&&coverGuide;}
  void setClips(List<Clip> c,int sel){clips=new ArrayList<>(c);selected=sel;requestLayout();invalidate();}
  void beginLive(String name,float offset,int row){liveRow=row;livePeaks.clear();live=new Clip(name,0,new float[0],offset);followPosition(offset);requestLayout();invalidate();}
  void updateLive(float seconds,float peak){if(live==null)return;if(livePeaks.size()<45000)livePeaks.add(Math.max(0,Math.min(1,peak)));float[] a=new float[livePeaks.size()];for(int i=0;i<a.length;i++)a[i]=livePeaks.get(i);live=new Clip(live.name,seconds,a,live.offset);followPosition(live.offset+seconds);invalidate();}
@@ -48,7 +51,7 @@ final class TakeTimeline extends View {
   fill(c,0xff101318,0,0,right,header);text(c,String.format(Locale.FRANCE,"%02d:%04.1f",(int)position/60,position%60),d(8),d(17),11,0xffdad7e4);
   c.save();c.clipRect(left,0,right,getHeight());
   for(int s=(int)Math.floor(scroll);s<=scroll+secondsVisible()+1;s++){float x=left+(s-scroll)*pp;line(c,x,0,x,getHeight(),s%2==0?0xff30303e:0xff1a1a23,1);if(s%2==0)text(c,s+"s",x+d(4),d(17),11,0xffb5b1c6);}
-  for(int i=0;i<rows.size();i++){Clip clip=rows.get(i);float y=header+i*rh;int col=i==clips.size()?0xffff536b:COLORS[i%COLORS.length];float x=left+(clip.offset-scroll)*pp,w=clip.seconds*pp;
+  for(int i=0;i<rows.size();i++){Clip clip=rows.get(i);float y=header+i*rh;int col=coverMuted(i)?0xff666575:i==clips.size()?0xffff536b:COLORS[i%COLORS.length];float x=left+(clip.offset-scroll)*pp,w=clip.seconds*pp;
    if((i==selected||i==clips.size()))fill(c,(col&0xffffff)|0x18000000,left,y,right,y+rh);
    float top=y+d(5),bottom=y+rh-d(6);
    if(w>0&&x+w>left){RectF rect=new RectF(x,top,x+w,bottom);p.setColor((col&0xffffff)|0x29000000);p.setStyle(Paint.Style.FILL);c.drawRoundRect(rect,d(2),d(2),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor(col);c.drawRoundRect(rect,d(2),d(2),p);p.setStyle(Paint.Style.FILL);
@@ -58,9 +61,9 @@ final class TakeTimeline extends View {
    line(c,left,y+rh,right,y+rh,0xff20202a,1);
   }
   float play=left+(position-scroll)*pp;if(play>=left&&play<=right){line(c,play,header,play,getHeight(),0xfff9f7ff,1.3f);p.setColor(0xfff9f7ff);c.drawCircle(play,header,d(5),p);Path handle=new Path();handle.moveTo(play-d(8),header-d(12));handle.lineTo(play+d(8),header-d(12));handle.lineTo(play,header);handle.close();c.drawPath(handle,p);}c.restore();
-  for(int i=0;i<rows.size();i++){float y=header+i*rh;int col=i==clips.size()?0xffff536b:COLORS[i%COLORS.length];fill(c,(i==selected||i==clips.size())?((col&0xffffff)|0x33000000):0xff191923,0,y,left,y+rh);
+  for(int i=0;i<rows.size();i++){float y=header+i*rh;int col=coverMuted(i)?0xff666575:i==clips.size()?0xffff536b:COLORS[i%COLORS.length];fill(c,(i==selected||i==clips.size())?((col&0xffffff)|0x33000000):0xff191923,0,y,left,y+rh);
    String n=rows.get(i).name;p.setTextSize(d(12));while(n.length()>1&&p.measureText(n)>left-d(14)){n=n.substring(0,n.length()-1);}text(c,n,d(8),y+d(26),12,col);
-   text(c,(i==selected||i==clips.size())? (i==clips.size()||live!=null&&i==liveRow?"● REC":"Sélectionnée"):rows.get(i).seconds==0?"Vide":"",d(8),y+d(45),10,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
+   text(c,(i==coverOriginalRow||i==coverBackingRow)?(coverMuted(i)?"Muette":"Audible"):(i==selected||i==clips.size())? (i==clips.size()||live!=null&&i==liveRow?"● REC":"Sélectionnée"):rows.get(i).seconds==0?"Vide":"",d(8),y+d(45),10,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
   }
   float plusY=header+rows.size()*rh;fill(c,0xff14141c,0,plusY,right,plusY+d(46));text(c,"＋ Ajouter une piste",d(14),plusY+d(28),13,StudioUi.ACC);line(c,0,plusY+d(46),right,plusY+d(46),0xff252530,1);
   line(c,left,0,left,getHeight(),0xff343344,1);
