@@ -6,8 +6,11 @@ import android.content.Context;
 final class CreativeRender {
  static {System.loadLibrary("vocal");}
  static native float[] nativeShift(float[] samples,int rate,float semi,int quality);
- static final String[] NAMES={"Sans effet créatif","Angel Voice","Demon Voice","Astral","Dreamscape","Ghost Voice","Cyber Voice","Analog Gold","Eternal Choir"};
- static final String[] DESC={"Bypass","Octave aérienne","Octave profonde","Échos croisés","Delay psychédélique","Doubles stéréo","Modulation robotique","Saturation PurestDrive","Chœur et doublages"};
+ private static native long nativeCreativeOpen(int rate,int mode,float amount,int quality,float speed,float width);
+ private static native boolean nativeCreativeBlock(long handle,float[] samples,int frames);
+ private static native void nativeCreativeClose(long handle);
+ static final String[] NAMES={"Sans effet créatif","Angel Voice","Demon Voice","Astral","Dreamscape","Ghost Voice","Cyber Voice","Analog Gold","Eternal Choir","Velvet Chorus","Neon Radio","Lunar Motion","Broken Tape","Mirage","Shadow Fifth","Pulse","Cathedral"};
+ static final String[] DESC={"Bypass","Octave aérienne","Octave profonde","Échos croisés","Delay psychédélique","Doubles stéréo","Modulation robotique","Saturation PurestDrive","Chœur et doublages","Chorus doux et large","Radio saturée","Panoramique mouvant","Grain numérique lo-fi","Échos modulés","Quarte inférieure","Tremolo rythmique","Octave et échos longs"};
  static void wavHeader(OutputStream o,int rate,int ch,long frames)throws IOException{long bytes=frames*ch*3;VocalEngineer.text(o,"RIFF");VocalEngineer.le(o,36+bytes+(bytes&1),4);VocalEngineer.text(o,"WAVEfmt ");VocalEngineer.le(o,16,4);VocalEngineer.le(o,1,2);VocalEngineer.le(o,ch,2);VocalEngineer.le(o,rate,4);VocalEngineer.le(o,rate*ch*3L,4);VocalEngineer.le(o,ch*3,2);VocalEngineer.le(o,24,2);VocalEngineer.text(o,"data");VocalEngineer.le(o,bytes,4);}
  static void sample(OutputStream out,double x)throws IOException{VocalEngineer.le(out,Math.round(VocalEngineer.clamp(Double.isFinite(x)?x:0,-1,1)*8388607),3);}
  static float[] shifted(float[] x,int rate,float semis,int quality)throws IOException{float[] y=nativeShift(x,rate,semis,quality);if(y==null||y.length!=x.length)throw new IOException("Rendu spectral indisponible");return y;}
@@ -33,9 +36,13 @@ final class CreativeRender {
    }WavImport.validate(dst);
   }finally{for(Object item:model)if(item!=null)try{type.getMethod("release").invoke(item);}catch(Exception ignored){}}
  }
- static File apply(Context context,File source,int mode,int quality)throws Exception{
-  File original=source.getParentFile(),root=TrackEdit.node(original),stage=TrackEdit.stage(root),d=TrackEdit.slot(stage,0),dst=new File(d,source.getName());
-  if(mode==99)denoise(context,source,dst);else spectral(source,dst,mode,quality);
+ static void renderRack(File src,File dst,int mode,int quality,float amount,float speed,float width)throws IOException{
+  VocalEngineer.Format f=VocalEngineer.format(src);if(mode<1||mode>=NAMES.length)throw new IOException("Effet inconnu");if(f.frames()*6>512L*1024*1024)throw new IOException("Rendu trop volumineux");long handle=nativeCreativeOpen(f.rate,mode,amount,quality,speed,width);if(handle==0)throw new IOException("Moteur créatif indisponible");
+  try{try(InputStream in=VocalEngineer.audio(src,f);OutputStream out=new BufferedOutputStream(new FileOutputStream(dst),65536)){wavHeader(out,f.rate,2,f.frames());float[] block=new float[4096];long remain=f.frames();while(remain>0){int n=(int)Math.min(2048,remain);for(int i=0;i<n;i++){block[2*i]=(float)VocalEngineer.sample(in,f.bits);block[2*i+1]=f.ch==2?(float)VocalEngineer.sample(in,f.bits):block[2*i];}if(!nativeCreativeBlock(handle,block,n))throw new IOException("Erreur de rendu créatif");for(int i=0;i<n*2;i++)sample(out,block[i]);remain-=n;if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();}}WavImport.validate(dst);}finally{nativeCreativeClose(handle);}
+ }
+ static File apply(Context context,File source,int mode,int quality,float amount,float speed,float width)throws Exception{
+  File original=source.getParentFile(),root=TrackEdit.node(original),stage=TrackEdit.stage(root),d=TrackEdit.slot(stage,0),dst=new File(d,mode>=101&&source.getName().equals("raw.wav")?"external.wav":source.getName());
+  if(mode==99)denoise(context,source,dst);else if(mode>=101)renderRack(source,dst,mode-100,quality,amount,speed,width);else spectral(source,dst,mode,quality);
   if(source.getName().equals("wet.wav")&&new File(original,"raw.wav").isFile())TrackEdit.copy(new File(original,"raw.wav"),new File(d,"raw.wav"));
   ClipOffset.write(d,ClipOffset.read(original));TrackEdit.publish(root,stage,1);return dst;
  }

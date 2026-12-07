@@ -42,7 +42,7 @@ std::atomic<float> comp{0},space{0},echo{0},tone{0};
 vocalfx::Rack rack;
 creative::Rack creativeRack;
 std::atomic<int> creativeMode{0},creativeQuality{0};
-std::atomic<float> creativeAmount{.65f};
+std::atomic<float> creativeAmount{.65f},creativeSpeed{.5f},creativeWidth{1.f};
 studio::Recorder recorder;
 studio::PcmPipe virtualPcm;
 std::atomic<bool> virtualEnabled{false};
@@ -72,7 +72,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
   auto y=rack.process(processed,fx);
-  y=creativeRack.tick(y,creativeMode.load(std::memory_order_relaxed),creativeAmount.load(std::memory_order_relaxed),creativeQuality.load(std::memory_order_relaxed));
+  y=creativeRack.tick(y,creativeMode.load(std::memory_order_relaxed),creativeAmount.load(std::memory_order_relaxed),creativeQuality.load(std::memory_order_relaxed),creativeSpeed.load(std::memory_order_relaxed),creativeWidth.load(std::memory_order_relaxed));
   capture[i].l=y.l;capture[i].r=y.r;
   if(virtualEnabled.load(std::memory_order_relaxed))virtualPcm.push(y.l,y.r);
   dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
@@ -181,4 +181,6 @@ extern "C" JNIEXPORT jint JNICALL Java_com_autotunemobile_app_VirtualMicBridge_n
  int16_t block[960];uint32_t n=virtualPcm.read(block,std::min<int>(960,env->GetArrayLength(dst)));if(n)env->SetShortArrayRegion(dst,0,n,block);return n;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeCreative(JNIEnv*,jclass,jint mode,jfloat amount,jint quality){creativeMode.store(std::clamp(int(mode),0,8));creativeAmount.store(std::clamp(float(amount),0.f,1.f));creativeQuality.store(std::clamp(int(quality),0,2));}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeCreative(JNIEnv*,jclass,jint mode,jfloat amount,jint quality){creativeMode.store(std::clamp(int(mode),0,creative::MAX_MODE));creativeAmount.store(std::clamp(float(amount),0.f,1.f));creativeQuality.store(std::clamp(int(quality),0,2));}
+
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeCreativeMotion(JNIEnv*,jclass,jfloat speed,jfloat width){creativeSpeed.store(std::clamp(float(speed),0.f,1.f));creativeWidth.store(std::clamp(float(width),0.f,1.5f));}
