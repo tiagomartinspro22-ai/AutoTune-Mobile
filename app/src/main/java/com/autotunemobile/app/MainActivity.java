@@ -213,12 +213,11 @@ public class MainActivity extends Activity {
   Button undoTool=StudioUi.button(this,"Annuler la reprise",false);more.addView(undoTool);undoTool.setOnClickListener(v->projectsPanel.undoLastPunch());
   Button undoEdit=StudioUi.button(this,"Annuler la dernière édition",false);more.addView(undoEdit);undoEdit.setOnClickListener(v->projectsPanel.undoTrackEdit());
   Button recover=StudioUi.button(this,"Récupérer les prises perdues",false);more.addView(recover);recover.setOnClickListener(v->projectsPanel.recoverHiddenTakes());
-  Button coverConfig=StudioUi.button(this,"Serveur Reprise · configuration",false);more.addView(coverConfig);coverConfig.setOnClickListener(v->projectsPanel.coverSettings(false));
   Button exportSong=StudioUi.button(this,"Exporter le morceau",true);more.addView(exportSong);exportSong.setOnClickListener(v->projectsPanel.exportSong());
   LinearLayout l=pages[0];
   projectsPanel=new ProjectPanel(this);l.addView(projectsPanel,new LinearLayout.LayoutParams(-1,0,1));projectsPanel.moveToolsTo(pages[4]);projectsPanel.attachMixer(pages[8]);projectsPanel.moveStatusTo(more);
   LinearLayout addPanel=pages[9];Button addInstrumental=StudioUi.button(this,"＋ Instrumentale",true);addPanel.addView(addInstrumental);addInstrumental.setOnClickListener(v->{showPage(0);projectsPanel.instrumentalShortcut();});
-  Button cover=StudioUi.button(this,"＋ Reprise · séparer la musique",false);addPanel.addView(cover);cover.setOnClickListener(v->{showPage(0);projectsPanel.coverShortcut();});
+  Button cover=StudioUi.button(this,"＋ Reprise · séparation locale",false);addPanel.addView(cover);cover.setOnClickListener(v->{showPage(0);projectsPanel.coverShortcut();});
   Button addVoice=StudioUi.button(this,"＋ Ajouter une piste vide",false);addPanel.addView(addVoice);addVoice.setOnClickListener(v->{projectsPanel.addEmptyTrack();showPage(0);});
   Button addExternal=StudioUi.button(this,"Importer une voix WAV",false);addPanel.addView(addExternal);addExternal.setOnClickListener(v->{showPage(0);projectsPanel.importShortcut();});
   l=pages[1];

@@ -11,3 +11,7 @@ target_compile_options(daisy_voice PRIVATE -O3)
 target_include_directories(vocal PRIVATE vendor/stretch vendor/linear/include)
 set_source_files_properties(spectral_voice.cpp creative_offline.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 target_link_libraries(vocal PRIVATE skato daisy_voice aaudio log dl m)
+
+add_library(cover_jni SHARED cover_jni.cpp)
+target_compile_options(cover_jni PRIVATE -O3)
+target_link_libraries(cover_jni PRIVATE dl log)
