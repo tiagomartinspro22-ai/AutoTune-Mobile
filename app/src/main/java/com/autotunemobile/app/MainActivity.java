@@ -213,6 +213,7 @@ public class MainActivity extends Activity {
   Button undoTool=StudioUi.button(this,"Annuler la reprise",false);more.addView(undoTool);undoTool.setOnClickListener(v->projectsPanel.undoLastPunch());
   Button undoEdit=StudioUi.button(this,"Annuler la dernière édition",false);more.addView(undoEdit);undoEdit.setOnClickListener(v->projectsPanel.undoTrackEdit());
   Button recover=StudioUi.button(this,"Récupérer les prises perdues",false);more.addView(recover);recover.setOnClickListener(v->projectsPanel.recoverHiddenTakes());
+  Button audient=StudioUi.button(this,"Audient Control · iD22 (expérimental)",false);more.addView(audient);audient.setOnClickListener(v->{if(MonitorService.nativeRecording()||projectsPanel.isFinalizing()){Toast.makeText(this,"Termine la prise ou le rendu avant le diagnostic",Toast.LENGTH_SHORT).show();return;}projectsPanel.stopPlayback();startActivity(new Intent(this,AudientActivity.class));});
   Button exportSong=StudioUi.button(this,"Exporter le morceau",true);more.addView(exportSong);exportSong.setOnClickListener(v->projectsPanel.exportSong());
   LinearLayout l=pages[0];
   projectsPanel=new ProjectPanel(this);l.addView(projectsPanel,new LinearLayout.LayoutParams(-1,0,1));projectsPanel.moveToolsTo(pages[4]);projectsPanel.attachMixer(pages[8]);projectsPanel.moveStatusTo(more);
