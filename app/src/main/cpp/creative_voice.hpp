@@ -3,8 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include "vocal_fx.hpp"
+#include "daisy_voice.hpp"
 namespace creative {
-static constexpr int MAX_MODE=16;
+static constexpr int MAX_MODE=20;
 // PurestDrive saturation core adapted from Airwindows, Chris Johnson (MIT).
 // Upstream b2b3533beb4fe1940dee3f0c13e4ccf2e775c137, license in APK assets.
 // No VST host or dithering here; recorder handles PCM conversion.
@@ -12,16 +13,16 @@ struct Drive {float previous=0;float tick(float x,float amount){float s=std::sin
 class Rack {
  static constexpr int N=262144;
  std::array<float,N> l{},r{},mono{};
- int pos=0,sr=48000,mode=0;float phase=0,wet=0,env=0,osc=0,low=0,motion=0,holdSample=0,radioLow=0,radioHigh=0,pulse=0;int holdCount=0;Drive dl,dr;
+ int pos=0,sr=48000,mode=0;float phase=0,wet=0,env=0,osc=0,low=0,motion=0,holdSample=0,radioLow=0,radioHigh=0,pulse=0;int holdCount=0;Drive dl,dr;daisyvoice::Rack daisy;
  float read(const std::array<float,N>& a,float delay)const{float q=pos-std::clamp(delay,1.f,float(N-2));if(q<0)q+=N;int i=int(q);float f=q-i;return a[i]*(1-f)+a[(i+1)&(N-1)]*f;}
  float shift(float ratio,float p)const{float g=sr*.035f;auto tap=[&](float a){float d=sr*.006f+(ratio>1?1-a:a)*g;float w=1-std::abs(2*a-1);return w*read(mono,d);};float q=p+.5f;if(q>=1)q-=1;return tap(p)+tap(q);}
 public:
- void reset(int rate){sr=std::clamp(rate,8000,192000);l.fill(0);r.fill(0);mono.fill(0);pos=0;phase=wet=env=osc=low=motion=holdSample=radioLow=radioHigh=pulse=0;holdCount=0;mode=0;dl={};dr={};}
+ void reset(int rate){sr=std::clamp(rate,8000,192000);l.fill(0);r.fill(0);mono.fill(0);pos=0;phase=wet=env=osc=low=motion=holdSample=radioLow=radioHigh=pulse=0;holdCount=0;mode=0;dl={};dr={};daisy.reset(sr);}
  vocalfx::Stereo tick(vocalfx::Stereo x,int requested,float amount,int quality,float speed=.5f,float width=1.f){
   requested=std::clamp(requested,0,MAX_MODE);amount=std::clamp(amount,0.f,1.f);quality=std::clamp(quality,0,2);
   if(requested!=mode){mode=requested;wet=0;if(mode>=9){motion=pulse=0;radioLow=radioHigh=holdSample=0;holdCount=0;}}
   if(mode==0)return x;
-  wet+=.0015f*(amount-wet);float input=(x.l+x.r)*.5f;mono[pos]=input;float a=0,b=0,feedback=0;
+  wet+=.0015f*(amount-wet);if(mode>=17){auto y=daisy.tick(x.l,x.r,mode,std::clamp(speed,0.f,1.f));float a=std::isfinite(y.l)?y.l:x.l,b=std::isfinite(y.r)?y.r:x.r;float mid=(a+b)*.5f,side=(a-b)*.5f*std::clamp(width,0.f,1.5f);return {std::clamp(x.l*(1-wet)+(mid+side)*wet,-1.f,1.f),std::clamp(x.r*(1-wet)+(mid-side)*wet,-1.f,1.f)};}float input=(x.l+x.r)*.5f;mono[pos]=input;float a=0,b=0,feedback=0;
   float hz=mode==2?(.5f):mode==1?1.0f:.7f;
   phase+=mode==1||mode==2||mode==8?std::abs((mode==2?.5f:2.f)-1.f)/(sr*.035f):hz/sr;if(phase>=1)phase-=1;
   float mod=std::sin(phase*6.2831853f);

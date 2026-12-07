@@ -79,13 +79,14 @@ jobs:
         run: bash scripts/fetch-creative.sh
       - name: Test creative DSP and spectral shift
         run: |
-          g++ -std=c++17 -O3 -Iapp/src/main/cpp/vendor/stretch -Iapp/src/main/cpp/vendor/linear/include tests/creative_test.cpp -o /tmp/creative_test
+          DAISY=app/src/main/cpp/vendor/daisysp/Source
+          g++ -std=c++17 -O3 -Iapp/src/main/cpp/vendor/stretch -Iapp/src/main/cpp/vendor/linear/include -I"$DAISY" -I"$DAISY/Utility" tests/creative_test.cpp "$DAISY/Effects/flanger.cpp" "$DAISY/Effects/phaser.cpp" "$DAISY/Filters/svf.cpp" -o /tmp/creative_test
           /tmp/creative_test
       - name: Build pinned Skatotune DSP and test C ABI
         run: bash scripts/build-skato.sh
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha12.2-Creative-Expansion
+          name: AutoTune-Mobile-Alpha12.3-Daisy-Voice
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
