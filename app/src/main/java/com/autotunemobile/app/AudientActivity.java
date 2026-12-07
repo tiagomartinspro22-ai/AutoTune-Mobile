@@ -37,7 +37,7 @@ public final class AudientActivity extends Activity {
  private int readBool(UsbDeviceConnection c,int iface,int selector){byte[] data=new byte[1];return AudientProtocol.bool(data,c.controlTransfer(AudientProtocol.GET,AudientProtocol.REQUEST,selector,AudientProtocol.index(AudientProtocol.MONITOR,iface),data,1,250));}
  private String state(int n){return n<0?"non disponible":n==1?"activé":"désactivé";}
  private String readLevel(UsbDeviceConnection c,int iface,int entity,int selector){byte[] b=new byte[2];int n=c.controlTransfer(AudientProtocol.GET,AudientProtocol.REQUEST,selector,AudientProtocol.index(entity,iface),b,2,250);return n==2?String.format(Locale.ROOT,"0x%04x",AudientProtocol.signed16(b)&65535):"non disponible ("+n+")";}
- private void runProbe(UsbDevice device,int command){String routes=audioRoutes();worker.execute(()->{
+ private void runProbe(UsbDevice device,int command){String routes=audioRoutes();boolean idle=!MonitorService.running&&!MonitorService.starting;worker.execute(()->{
    StringBuilder s=new StringBuilder("Audient iD22 · USB 2708:0001\n").append(routes);int ds=-1,cs=-1;UsbDeviceConnection c=null;UsbInterface claimed=null;
    try{if(!usb.hasPermission(device))throw new IllegalStateException("Autorisation USB absente");c=usb.openDevice(device);if(c==null)throw new IllegalStateException("Ouverture USB refusée");
     for(int i=0;i<device.getInterfaceCount();i++){UsbInterface in=device.getInterface(i);s.append(String.format(Locale.ROOT,"Interface %d alt %d classe %02x sous-classe %02x\n",in.getId(),in.getAlternateSetting(),in.getInterfaceClass(),in.getInterfaceSubclass()));}
@@ -46,6 +46,14 @@ public final class AudientActivity extends Activity {
     int id=claimed.getId();s.append("Interface de contrôle : ").append(id).append('\n');ds=readBool(c,id,AudientProtocol.DIM);cs=readBool(c,id,AudientProtocol.MUTE);
     if(command!=0){int before=command==AudientProtocol.DIM?ds:cs;if(before!=0||!AudientProtocol.attenuationOnly(command,1))s.append("Commande annulée : état non confirmé.\n");else{byte[] one={1};int n=c.controlTransfer(AudientProtocol.SET,AudientProtocol.REQUEST,command,AudientProtocol.index(AudientProtocol.MONITOR,id),one,1,250);int after=readBool(c,id,command);s.append(n==1&&after==1?"Commande acceptée et relue. Vérifie le résultat physique.\n":"Commande non confirmée (retour "+n+", lecture "+after+").\n");ds=readBool(c,id,AudientProtocol.DIM);cs=readBool(c,id,AudientProtocol.MUTE);}}
     s.append("DIM : ").append(state(ds)).append("\nCUT : ").append(state(cs)).append("\nVolume moniteurs (brut) : ").append(readLevel(c,id,AudientProtocol.MONITOR,AudientProtocol.VOLUME)).append("\nVolume casque (brut) : ").append(readLevel(c,id,0x0c,AudientProtocol.PHONES)).append('\n');
+    if(command==0&&ds<0&&cs<0&&idle){
+     // The iD22 does not answer BiD requests on the DFU interface. Only
+     // try read-only AudioControl if Android willingly releases the claim.
+     c.releaseInterface(claimed);claimed=null;
+     UsbInterface ac=null;for(int i=0;i<device.getInterfaceCount();i++){UsbInterface in=device.getInterface(i);if(in.getId()==0&&in.getAlternateSetting()==0&&in.getInterfaceClass()==1&&in.getInterfaceSubclass()==1){ac=in;break;}}
+     if(ac!=null&&c.claimInterface(ac,false)){claimed=ac;s.append("AudioControl 0 accessible sans détachement · lecture seule\n");for(int selector:new int[]{0x0500,0x0400,0x1200}){int len=selector==0x1200?2:1;byte[] data=new byte[len];int n=c.controlTransfer(0xa1,1,selector,0x3600,data,len,250);s.append(String.format(Locale.ROOT,"AC GET 0x%04x : %d",selector,n));if(n==len)s.append(" · ").append(Arrays.toString(data));s.append('\n');}}
+     else s.append("AudioControl 0 réservé par Android : aucun détachement forcé.\n");
+    }
     s.append(ds<0&&cs<0?"Protocole non confirmé sur cette iD22. Aucun contrôle activé.":"Lecture du protocole disponible partiellement. Contrôle physique à confirmer.");
    }catch(Exception e){s.append("\nDiagnostic : ").append(e.getMessage());ds=cs=-1;}finally{if(c!=null){if(claimed!=null)try{c.releaseInterface(claimed);}catch(Exception ignored){}c.close();}}
    final int d=ds,m=cs;final String result=s.toString();runOnUiThread(()->{if(isDestroyed()||isFinishing())return;working=false;dimState=d;cutState=m;report.setText(result);buttons();});

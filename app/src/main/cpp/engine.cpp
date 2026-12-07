@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,7 @@
 #include "take_recorder.hpp"
 #include "creative_voice.hpp"
 #include "pcm_pipe.hpp"
+#include "usb_multichannel.hpp"
 extern "C" {
 struct SkatoTelemetry {float hz,target_midi,cents_error,confidence,output_midi;};
 void* skato_create_configured(uint32_t rate,int latency,int range);
@@ -27,7 +29,8 @@ AAudioStream *in=nullptr,*out=nullptr;
 std::atomic<bool> active{false};
 std::atomic<int> error{0}, shortReads{0}, peak{0};
 std::atomic<float> gain{0.25f};
-int channels=1, selected=0;
+int channels=1, selected=0, outChannels=2, outPair=0;
+bool multichannel=false;std::atomic<bool> outputArmed{false};usbmulti::Guard speakerGuard;
 void* skato=nullptr;
 std::atomic<int> dspLatency{0};
 std::array<float,8192> mono{};
@@ -48,13 +51,14 @@ studio::PcmPipe virtualPcm;
 std::atomic<bool> virtualEnabled{false};
 std::array<studio::Frame,8192> capture{};
 std::string lastTake;
-std::array<float,8192> scratch{};
+std::array<float,usbmulti::MAX_FRAMES*usbmulti::MAX_CHANNELS> scratch{};
 void errorCallback(AAudioStream*,void*,aaudio_result_t e){ error.store(e); active.store(false); }
 aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t frames){
  auto* dst=static_cast<float*>(audio);
- std::fill_n(dst,frames*2,0.f);
+ if(frames<=0)return AAUDIO_CALLBACK_RESULT_CONTINUE;
+ std::fill_n(dst,size_t(frames)*outChannels,0.f);
  if(!active.load()) return AAUDIO_CALLBACK_RESULT_STOP;
- if(frames<=0 || frames*channels>static_cast<int>(scratch.size())) {shortReads++;return AAUDIO_CALLBACK_RESULT_CONTINUE;}
+ if(frames>usbmulti::MAX_FRAMES || channels<1 || channels>usbmulti::MAX_CHANNELS) {shortReads++;return AAUDIO_CALLBACK_RESULT_CONTINUE;}
  auto n=AAudioStream_read(in,scratch.data(),frames,0);
  if(n<0){error.store(n);active.store(false);return AAUDIO_CALLBACK_RESULT_STOP;}
  if(n!=frames) shortReads++;
@@ -75,8 +79,10 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
   y=creativeRack.tick(y,creativeMode.load(std::memory_order_relaxed),creativeAmount.load(std::memory_order_relaxed),creativeQuality.load(std::memory_order_relaxed),creativeSpeed.load(std::memory_order_relaxed),creativeWidth.load(std::memory_order_relaxed));
   capture[i].l=y.l;capture[i].r=y.r;
   if(virtualEnabled.load(std::memory_order_relaxed))virtualPcm.push(y.l,y.r);
-  dst[2*i]=std::clamp(y.l*g,-0.95f,0.95f);dst[2*i+1]=std::clamp(y.r*g,-0.95f,0.95f);
-  capture[i].l=dst[2*i];capture[i].r=dst[2*i+1]; // wet take matches digital headset feed; raw unchanged
+  float left=std::clamp(y.l*g,-0.95f,0.95f),right=std::clamp(y.r*g,-0.95f,0.95f);
+  capture[i].l=left;capture[i].r=right; // unchanged wet recording
+  if(multichannel)speakerGuard.process(left,right,outputArmed.load(std::memory_order_relaxed));
+  usbmulti::route(dst+size_t(i)*outChannels,outChannels,outPair,left,right);
  }
  if(virtualEnabled.load(std::memory_order_relaxed))for(int i=n;i<frames;i++)virtualPcm.push(0,0);
  if(recorder.recording()){for(int i=n;i<frames;i++)capture[i]={};recorder.push(capture.data(),frames,frames-n);}
@@ -88,6 +94,7 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
 }
 void closeAll(){
  virtualEnabled=false;
+ outputArmed=false;
  active.store(false);
  if(out){AAudioStream_requestStop(out);AAudioStream_close(out);out=nullptr;}
  if(in){AAudioStream_requestStop(in);AAudioStream_close(in);in=nullptr;}
@@ -111,25 +118,28 @@ aaudio_result_t openStream(AAudioStream** stream, bool output,int device,int rat
  AAudioStreamBuilder_delete(b);return r;
 }
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStart(JNIEnv* env,jobject,jint inputId,jint outputId,jint channel,jint bursts,jboolean mix,jint latency,jint range){
+extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_nativeStart(JNIEnv* env,jobject,jint inputId,jint outputId,jint channel,jint bursts,jboolean mix,jint latency,jint range,jboolean multi,jint pair){
  std::lock_guard<std::mutex> lock(lifecycle); closeAll();error=0;shortReads=0;peak=0;gain=0.25f;
  auto fail=[&](const char* stage,int r){char s[180];snprintf(s,sizeof(s),"%s: %s (%d)",stage,AAudio_convertResultToText(r),r);closeAll();return env->NewStringUTF(s);};
- auto r=openStream(&out,true,outputId,0,2,!mix);
- if(r!=AAUDIO_OK && !mix) r=openStream(&out,true,outputId,0,2,false);
+ multichannel=multi;outPair=multi?pair:0;outChannels=multi?8:2;outputArmed=false;
+ if(!usbmulti::pairValid(outChannels,outPair))return fail("Paire USB invalide",AAUDIO_ERROR_INVALID_FORMAT);
+ auto r=openStream(&out,true,outputId,multi?48000:0,outChannels,!mix);
+ if(r!=AAUDIO_OK && !mix) r=openStream(&out,true,outputId,multi?48000:0,outChannels,false);
  if(r!=AAUDIO_OK) return fail("Sortie",r);
  int rate=AAudioStream_getSampleRate(out);
- r=openStream(&in,false,inputId,rate,2,true);
- if(r!=AAUDIO_OK) r=openStream(&in,false,inputId,rate,2,false);
- if(r!=AAUDIO_OK && channel==0) r=openStream(&in,false,inputId,rate,1,false);
+ int inputCount=multi?8:2;
+ r=openStream(&in,false,inputId,rate,inputCount,true);
+ if(r!=AAUDIO_OK) r=openStream(&in,false,inputId,rate,inputCount,false);
+ if(!multi&&r!=AAUDIO_OK && channel==0) r=openStream(&in,false,inputId,rate,1,false);
  if(r!=AAUDIO_OK) return fail("Entree",r);
  channels=AAudioStream_getChannelCount(in);selected=channel;
- if(channels<1 || channels>2 || selected>=channels || AAudioStream_getChannelCount(out)!=2 || AAudioStream_getFormat(out)!=AAUDIO_FORMAT_PCM_FLOAT || AAudioStream_getFormat(in)!=AAUDIO_FORMAT_PCM_FLOAT || AAudioStream_getSampleRate(in)!=rate)
+ if(channels<1 || channels>(multi?8:2) || selected<0 || selected>=channels || (multi&&channels!=8) || AAudioStream_getChannelCount(out)!=outChannels || AAudioStream_getFormat(out)!=AAUDIO_FORMAT_PCM_FLOAT || AAudioStream_getFormat(in)!=AAUDIO_FORMAT_PCM_FLOAT || AAudioStream_getSampleRate(in)!=rate)
  return fail("Format incompatible",AAUDIO_ERROR_INVALID_FORMAT);
  if(AAudioStream_getDeviceId(in)!=inputId || AAudioStream_getDeviceId(out)!=outputId) return fail("Route USB non obtenue",AAUDIO_ERROR_UNAVAILABLE);
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
  skato=skato_create_configured(rate,latency,range);
  if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
- rack.reset(rate);creativeRack.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
+ rack.reset(rate);creativeRack.reset(rate);speakerGuard.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -159,6 +169,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  int rate=AAudioStream_getSampleRate(out),b=AAudioStream_getBufferSizeInFrames(out),ib=AAudioStream_getBufferSizeInFrames(in);
  snprintf(s,sizeof(s),"Actif : %s | Erreur : %d\nUSB entree %d / sortie %d\n%d Hz | entree %d canaux\nBuffer sortie %d frames (%.2f ms)\nBuffer entree %d frames (%.2f ms)\nBurst sortie %d | mode %d / partage %d\nXruns entree %d / sortie %d\nLectures courtes %d | Pic %.1f %%\nDurees buffers != latence aller-retour\nF0 %.1f Hz | confiance %d %%\nCible %s | ecart %.1f cents\nCorrection %s | compression %.0f %%\nSkatotune %s %s : %.2f ms DSP (hors USB)",
  active.load()?"oui":"non",error.load(),AAudioStream_getDeviceId(in),AAudioStream_getDeviceId(out),rate,channels,b,1000.0*b/rate,ib,1000.0*ib/rate,AAudioStream_getFramesPerBurst(out),AAudioStream_getPerformanceMode(out),AAudioStream_getSharingMode(out),AAudioStream_getXRunCount(in),AAudioStream_getXRunCount(out),shortReads.load(),peak.load()/10.0,freq10.load()/10.0,confidence.load(),targetName,cents10.load()/10.0,tuning.load()?"ON (Skatotune)":"OFF",100.0*comp.load(),classic.load()?"Classic":"PSOLA",quality.load()==2?"MAX":quality.load()==0?"Eco":"HQ",1000.0*dspLatency.load()/rate);
+ if(multichannel){size_t used=std::strlen(s);if(used<sizeof(s))snprintf(s+used,sizeof(s)-used,"\nSortie USB %d canaux | paire %d/%d | retour %s",outChannels,2*outPair+1,2*outPair+2,outputArmed.load()?"arme":"muet");}
  return env->NewStringUTF(s);
 }
 
@@ -184,3 +195,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_autotunemobile_app_VirtualMicBridge_n
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeCreative(JNIEnv*,jclass,jint mode,jfloat amount,jint quality){creativeMode.store(std::clamp(int(mode),0,creative::MAX_MODE));creativeAmount.store(std::clamp(float(amount),0.f,1.f));creativeQuality.store(std::clamp(int(quality),0,2));}
 
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeCreativeMotion(JNIEnv*,jclass,jfloat speed,jfloat width){creativeSpeed.store(std::clamp(float(speed),0.f,1.f));creativeWidth.store(std::clamp(float(width),0.f,1.5f));}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeArmMulti(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);if(!active.load()||!multichannel)return JNI_FALSE;outputArmed=true;return JNI_TRUE;}
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeMuteMulti(JNIEnv*,jclass){outputArmed=false;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeMultiArmed(JNIEnv*,jclass){return outputArmed.load()?JNI_TRUE:JNI_FALSE;}
