@@ -63,6 +63,8 @@ jobs:
         run: javac -d /tmp/coverquality app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,CoverQuality}.java tests/CoverQualityTest.java && java -cp /tmp/coverquality com.autotunemobile.app.CoverQualityTest
       - name: Test eight-channel USB routing and vocal level guard
         run: g++ -std=c++17 -O2 -Wall -Wextra tests/usb_multichannel_test.cpp -o /tmp/usb_multi && /tmp/usb_multi
+      - name: Test Audient USB descriptor parser
+        run: javac -d /tmp/iddesc app/src/main/java/com/autotunemobile/app/AudientDescriptors.java tests/AudientDescriptorsTest.java && java -cp /tmp/iddesc com.autotunemobile.app.AudientDescriptorsTest
       - name: Test Audient protocol safety gates
         run: javac -d /tmp/audient app/src/main/java/com/autotunemobile/app/AudientProtocol.java tests/AudientProtocolTest.java && java -cp /tmp/audient com.autotunemobile.app.AudientProtocolTest
       - name: Test Cover server syntax
@@ -107,6 +109,6 @@ jobs:
           if [ -f app/build/reports/lint-results-debug.txt ]; then cat app/build/reports/lint-results-debug.txt; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha13.5.1-Audient-Toggle
+          name: AutoTune-Mobile-Alpha13.6-Audient-Optical
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
