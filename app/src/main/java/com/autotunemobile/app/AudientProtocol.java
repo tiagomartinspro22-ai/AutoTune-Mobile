@@ -13,4 +13,6 @@ final class AudientProtocol {
  static int readIndex(int entity,int iface){if(iface<0||iface>255)throw new IllegalArgumentException("Interface invalide");return (entity<<8)|iface;}
  static long u32(byte[] b){return (b[0]&255L)|((b[1]&255L)<<8)|((b[2]&255L)<<16)|((b[3]&255L)<<24);}
  static boolean attenuationOnly(int selector,int value){return (selector==DIM||selector==MUTE)&&value==1;}
+ // Only the two hardware-verified switches, with a freshly read boolean state.
+ static int toggleTarget(int selector,int before){return (selector==DIM||selector==MUTE)&&(before==0||before==1)?1-before:-1;}
 }

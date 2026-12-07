@@ -1,0 +1,2 @@
+# Alpha 13.5.1
+User confirmed DIM/CUT activation physically works on iD22 via exclusive AudioControl 0. Enable bidirectional toggles only for these two switches, from known read state, with explicit confirmation and monitoring stopped. Unmute/disable DIM warns about level increase. Re-read state immediately before writing; if state changed, cancel, then refresh display. Readback after command. No automatic changes, no gain or routing writes. Release USB claim as before. Other controls and audio engine unchanged. Device validation of deactivation pending.
