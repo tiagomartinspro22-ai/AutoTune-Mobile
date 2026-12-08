@@ -199,6 +199,15 @@ final class ProjectPanel extends LinearLayout {
  }
  void armNewVoice(){if(!MonitorService.nativeRecording()&&!preparingRecord&&!rendering){armedTrack=null;updateArmed();}}
  void undoLastPunch(){undoPunch();}
+ void openSpectrumLab(){
+  if(!canRecord()){Toast.makeText(host,"Crée ou ouvre un projet et termine les opérations en cours",Toast.LENGTH_SHORT).show();return;}
+  ArrayList<File> audio=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();for(File file:laneFiles)if(EmptyTrack.audio(file)){audio.add(file);labels.add(CoverPair.track(file)||file.getName().equals("instrumental.audio")?CoverPair.label(file):"Piste "+(laneFiles.indexOf(file)+1)+" · "+file.getName());}
+  if(audio.isEmpty()){Toast.makeText(host,"Ajoute une piste audio",Toast.LENGTH_SHORT).show();return;}
+  new android.app.AlertDialog.Builder(host).setTitle("Spectrum Lab · choisir une piste").setItems(labels.toArray(new String[0]),(d,w)->{
+   if(!canRecord()||!laneFiles.contains(audio.get(w)))return;stopPlayback();rendering=true;update();android.app.ProgressDialog progress=new android.app.ProgressDialog(host);progress.setMessage("Analyse locale…");progress.setIndeterminate(true);progress.setCancelable(false);progress.show();
+   io.execute(()->{SpectrumLab.Result result=null;String error=null;try{result=SpectrumLab.scan(audio.get(w));}catch(Exception|LinkageError|OutOfMemoryError ex){error=ex.getMessage();}final SpectrumLab.Result out=result;final String failure=error;host.runOnUiThread(()->{rendering=false;if(host.isDestroyed())return;progress.dismiss();update();if(out!=null)SpectrumLab.show(host,labels.get(w),out);else new android.app.AlertDialog.Builder(host).setTitle("Analyse impossible").setMessage(failure==null?"Erreur du moteur spectral":failure).setPositiveButton("OK",null).show();});});
+  }).setNegativeButton("Annuler",null).show();
+ }
  void exportSong(){requestMaster();}
  private void undoPunch(){if(!canRecord()||armedTrack==null||!PunchEdit.canUndo(armedTrack))return;stopPlayback();File root=PunchEdit.root(armedTrack.getParentFile());try{PunchEdit.undo(armedTrack);armedTrack=new File(PunchEdit.active(root),"wet.wav");refreshTakes();if(wavs.contains(armedTrack))takes.setSelection(wavs.indexOf(armedTrack));updateArmed();message.setText("Reprise annulée");}catch(IOException ex){message.setText(ex.getMessage());}}
  private void seedPreview(File file,TakeTimeline.Clip clip){if(clip!=null&&file.isFile()&&file.length()>44){float duration=clip.seconds;try{VocalEngineer.Format fmt=VocalEngineer.format(file);duration=fmt.frames()/(float)fmt.rate;}catch(IOException ignored){}waveCache.put(file,new TakeTimeline.Clip("Voix traitée",Math.max(.001f,duration),clip.peaks,ClipOffset.read(file.getParentFile())/1000f));previewOnly.add(file);}}

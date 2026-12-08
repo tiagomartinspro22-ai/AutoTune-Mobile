@@ -63,6 +63,11 @@ jobs:
         run: javac -d /tmp/coverquality app/src/main/java/com/autotunemobile/app/{WavImport,VocalEngineer,CoverQuality}.java tests/CoverQualityTest.java && java -cp /tmp/coverquality com.autotunemobile.app.CoverQualityTest
       - name: Test eight-channel USB routing and vocal level guard
         run: g++ -std=c++17 -O2 -Wall -Wextra tests/usb_multichannel_test.cpp -o /tmp/usb_multi && /tmp/usb_multi
+      - name: Test new independent studio extension
+        run: |
+          gcc -std=c99 -D_DEFAULT_SOURCE -O2 -c app/src/main/cpp/vendor/kissfft/kiss_fft.c -o /tmp/kiss_fft.o
+          g++ -std=c++17 -O2 tests/spectrum_lab_test.cpp /tmp/kiss_fft.o -lm -o /tmp/spectrum_lab_test
+          /tmp/spectrum_lab_test
       - name: Test Audient USB descriptor parser
         run: javac -d /tmp/iddesc app/src/main/java/com/autotunemobile/app/AudientDescriptors.java tests/AudientDescriptorsTest.java && java -cp /tmp/iddesc com.autotunemobile.app.AudientDescriptorsTest
       - name: Test Audient protocol safety gates
@@ -109,6 +114,6 @@ jobs:
           find app/build -type f -name "lint-results-debug.txt" -print -exec cat {} \\;
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoTune-Mobile-Alpha13.6-Audient-Optical
+          name: AutoTune-Mobile-Alpha13.7-Surprise
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

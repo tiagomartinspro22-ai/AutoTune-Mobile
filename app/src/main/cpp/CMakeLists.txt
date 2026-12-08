@@ -15,3 +15,7 @@ target_link_libraries(vocal PRIVATE skato daisy_voice aaudio log dl m)
 add_library(cover_jni SHARED cover_jni.cpp)
 target_compile_options(cover_jni PRIVATE -O3)
 target_link_libraries(cover_jni PRIVATE dl log)
+
+add_library(spectrum_lab SHARED spectrum_lab_jni.cpp vendor/kissfft/kiss_fft.c)
+target_compile_options(spectrum_lab PRIVATE -O3)
+target_link_libraries(spectrum_lab PRIVATE m)
