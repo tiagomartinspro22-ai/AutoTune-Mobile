@@ -26,6 +26,8 @@ final class AudientPairTest {
     for(int i=0;i<block;i++){int frame=b*block+i;double fade=Math.min(1,Math.min(frame,70*block-1-frame)/480.0);short sample=(short)Math.round(260*fade*Math.sin(2*Math.PI*440*frame/rate));pcm[i*channels+pair*2]=sample;pcm[i*channels+pair*2+1]=sample;}
     int n=t.write(pcm,0,pcm.length,AudioTrack.WRITE_BLOCKING);if(n!=pcm.length)throw new IOException("Écriture incomplète "+n);written+=block;}
    long drain=SystemClock.elapsedRealtime()+1500;while(Integer.toUnsignedLong(t.getPlaybackHeadPosition())<written&&SystemClock.elapsedRealtime()<drain){if(Thread.currentThread().isInterrupted())throw new InterruptedException();SystemClock.sleep(10);}
+   if(Integer.toUnsignedLong(t.getPlaybackHeadPosition())<written)throw new IOException("Lecture du signal non terminée : résultat non enregistrable");
+   routed=t.getRoutedDevice();if(routed==null||routed.getId()!=target.getId())throw new IOException("Route USB perdue avant la fin");
    return "Paire "+(pair*2+1)+"/"+(pair*2+2)+" : signal 440 Hz envoyé à l’iD22 à environ −42 dBFS. Confirme à l’oreille si tes enceintes l’ont reçu. Le port optique et son format ne sont pas prouvés par Android.";
   }finally{if(t!=null){try{t.stop();}catch(Exception ignored){}t.release();}}
  }
