@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
    }
   }
   String project=projectsPanel==null?"":projectsPanel.projectId().replaceFirst("_[0-9]+$","");
-  pageTitle.setText(project.isEmpty()?"Studio":project);
+  pageTitle.setText(project.isEmpty()?"hiji · Studio":project);
  }
  private void toggleDrawer(int index){showPage(currentPage==index?0:index);}
  private void buildEasyFx(LinearLayout l){
@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
   LinearLayout top=StudioUi.row(this);top.setGravity(android.view.Gravity.CENTER_VERTICAL);top.setPadding(0,0,StudioUi.dp(this,12),0);top.setBackgroundColor(0xff19191d);shell.addView(top,new LinearLayout.LayoutParams(-1,StudioUi.dp(this,46)));
   Button back=StudioUi.transport(this,13,"Retour aux projets",false);top.addView(back,new LinearLayout.LayoutParams(StudioUi.dp(this,44),StudioUi.dp(this,44)));back.setOnClickListener(v->showHome());
   LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(0,0,0,0);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
-  pageTitle=StudioUi.label(this,"Studio",20,StudioUi.FG);pageTitle.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);pageTitle.setSingleLine(true);pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(pageTitle);
+  pageTitle=StudioUi.label(this,"hiji · Studio",20,StudioUi.FG);pageTitle.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);pageTitle.setSingleLine(true);pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(pageTitle);
   
   liveBadge=StudioUi.label(this,"● OFFLINE",12,StudioUi.MUTED);top.addView(liveBadge);
   status=StudioUi.label(this,"",11,StudioUi.MUTED);status.setMaxLines(2);

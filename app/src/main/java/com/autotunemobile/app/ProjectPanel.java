@@ -114,13 +114,32 @@ final class ProjectPanel extends LinearLayout {
   mixer=new LinearLayout(host);mixer.setOrientation(VERTICAL);int pad=StudioUi.dp(host,12);mixer.setPadding(pad,pad,pad,pad);rebuildMixer();
   ScrollView s=new ScrollView(host);s.addView(mixer);new android.app.AlertDialog.Builder(host).setTitle("Mixeur · volume par piste").setView(s).setPositiveButton("Fermer",null).show();
  }
+ private String gainDb(int percent){return percent==0?"−∞ dB":String.format(java.util.Locale.ROOT,"%+.1f dB",20*Math.log10(percent/100.0));}
  private void rebuildMixer(){
   if(mixer==null)return;mixer.removeAllViews();
-  if(laneFiles.isEmpty())mixer.addView(StudioUi.label(host,"Ajoute une instrumentale ou une voix.",13,StudioUi.MUTED));
-  for(int i=0;i<laneFiles.size();i++){File file=laneFiles.get(i);String label=CoverPair.track(file)||file.getName().equals("instrumental.audio")?CoverPair.label(file):EmptyTrack.is(file)?"Voix vide "+(i+1):file.getName().equals("wet.wav")?"Voix "+(i+1):file.getName().replace(".wav","")+" "+(i+1);
-   String state=CoverPair.track(file)?(CoverPair.audible(file,coverGuide())?" · audible":" · muette"):"";TextView value=StudioUi.label(host,label+state+" · "+level(file)+" %",14,TakeTimeline.COLORS[i%TakeTimeline.COLORS.length]);mixer.addView(value);
-   SeekBar slider=new SeekBar(host);slider.setMax(100);slider.setProgress(level(file));slider.setContentDescription("Volume "+label);mixer.addView(slider);
-   slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean user){if(!user)return;levels.put(file,v);session.volume(file,v);value.setText(label+state+" · "+v+" %");host.getPreferences(Activity.MODE_PRIVATE).edit().putInt("vol:"+file.getAbsolutePath(),v).apply();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+  mixer.addView(StudioUi.label(host,"hiji  /  MIXING CONSOLE",19,StudioUi.FG));
+  mixer.addView(StudioUi.label(host,"Faders de piste · lecture et export · niveaux en dB de gain, pas des vu-mètres",11,StudioUi.MUTED));
+  if(laneFiles.isEmpty()){mixer.addView(StudioUi.label(host,"Ajoute une instrumentale ou une voix.",13,StudioUi.MUTED));return;}
+  HorizontalScrollView scroll=new HorizontalScrollView(host);scroll.setFillViewport(false);mixer.addView(scroll,new LayoutParams(-1,-2));
+  LinearLayout strips=StudioUi.row(host);scroll.addView(strips,new android.widget.FrameLayout.LayoutParams(-2,-2));
+  int[] colors={0xff74a9ff,0xffb49aff,0xffed91bf,0xffffbd72,0xff70d9b1};
+  for(int i=0;i<laneFiles.size();i++){
+   final File file=laneFiles.get(i);boolean instrumental=CoverPair.track(file)||file.getName().equals("instrumental.audio");
+   String label=instrumental?CoverPair.label(file):EmptyTrack.is(file)?"Voix vide "+(i+1):file.getName().equals("wet.wav")?"Voix "+(i+1):file.getName().replace(".wav","")+" "+(i+1);
+   int accent=instrumental?colors[0]:colors[1+i%4];LinearLayout strip=StudioUi.panel(host);strip.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+   LayoutParams sp=new LayoutParams(StudioUi.dp(host,104),-2);sp.setMargins(StudioUi.dp(host,3),StudioUi.dp(host,5),StudioUi.dp(host,3),StudioUi.dp(host,5));strips.addView(strip,sp);
+   TextView title=StudioUi.label(host,label,12,accent);title.setMaxLines(2);title.setGravity(android.view.Gravity.CENTER);strip.addView(title,new LayoutParams(-1,StudioUi.dp(host,38)));
+   TextView value=StudioUi.label(host,gainDb(level(file)),13,StudioUi.FG);strip.addView(value);
+   android.widget.FrameLayout rail=new android.widget.FrameLayout(host);strip.addView(rail,new LayoutParams(StudioUi.dp(host,56),StudioUi.dp(host,152)));
+   SeekBar slider=new SeekBar(host);slider.setMax(100);slider.setProgress(level(file));slider.setContentDescription("Gain "+label);slider.setRotation(-90);slider.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));slider.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffc7c7d1));
+   rail.addView(slider,new android.widget.FrameLayout.LayoutParams(StudioUi.dp(host,152),StudioUi.dp(host,48),android.view.Gravity.CENTER));
+   String restoreKey="muteRestore:"+file.getAbsolutePath();android.content.SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);
+   Button mute=StudioUi.button(host,"M",false);mute.setContentDescription("Couper ou restaurer "+label);strip.addView(mute,new LayoutParams(-1,-2));
+   Runnable sync=()->{value.setText(gainDb(slider.getProgress()));StudioUi.styleButton(mute,slider.getProgress()==0);};sync.run();
+   java.util.function.IntConsumer apply=v->{levels.put(file,v);session.volume(file,v);prefs.edit().putInt("vol:"+file.getAbsolutePath(),v).apply();sync.run();};
+   slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean user){if(user){if(v>0)prefs.edit().putInt(restoreKey,v).apply();apply.accept(v);}}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+   mute.setOnClickListener(v->{int current=slider.getProgress();if(current>0)prefs.edit().putInt(restoreKey,current).apply();int next=current>0?0:Math.max(1,Math.min(100,prefs.getInt(restoreKey,80)));slider.setProgress(next);apply.accept(next);});
+   if(instrumental&&!CoverPair.audible(file,coverGuide()))strip.addView(StudioUi.label(host,"Source inactive",10,StudioUi.MUTED));
   }
  }
  private boolean hasAudioTracks(){for(File file:laneFiles)if(EmptyTrack.audio(file))return true;return false;}

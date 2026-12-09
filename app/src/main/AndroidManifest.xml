@@ -6,7 +6,7 @@
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-feature android:name="android.hardware.microphone" android:required="true"/>
  <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
- <application android:label="AutoTune Mobile" android:theme="@style/StudioTheme" android:allowBackup="false">
+ <application android:label="hiji" android:icon="@drawable/hiji_logo" android:roundIcon="@drawable/hiji_logo" android:theme="@style/StudioTheme" android:allowBackup="false">
   <service android:name=".MonitorService" android:exported="false" android:foregroundServiceType="microphone"/>
   <activity android:name=".AudientActivity" android:exported="false"/>
   <activity android:name=".MainActivity" android:exported="true">
