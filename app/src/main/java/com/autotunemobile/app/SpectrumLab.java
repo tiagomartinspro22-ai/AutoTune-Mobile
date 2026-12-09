@@ -28,15 +28,15 @@ final class SpectrumLab {
   ScrollView scroll=new ScrollView(host);scroll.addView(l);new AlertDialog.Builder(host).setTitle("Spectrum Lab").setView(scroll).setPositiveButton("Fermer",null).show();
  }
  private static final class Plot extends View {
-  final Result r;final TextView info;final Paint paint=new Paint(3);final int[] palette=new int[256];int selected=0;
-  Plot(Context c,Result r,TextView i){super(c);this.r=r;info=i;for(int k=0;k<palette.length;k++){float v=k/255f;palette[k]=Color.HSVToColor(new float[]{260-210*v,.85f,.12f+.88f*v});}setContentDescription("Spectrogramme, temps en abscisse et fréquence en ordonnée");refresh();}
+  final Result r;final TextView info;final Paint paint=new Paint(3);final int[] palette=new int[256];final int[] pixels;final Bitmap heatmap;int selected=0;
+  Plot(Context c,Result r,TextView i){super(c);this.r=r;info=i;for(int k=0;k<palette.length;k++){float v=k/255f;palette[k]=Color.HSVToColor(new float[]{260-210*v,.85f,.12f+.88f*v});}pixels=new int[r.windows*BANDS];for(int x=0;x<r.windows;x++)for(int b=0;b<BANDS;b++)pixels[(BANDS-1-b)*r.windows+x]=color(r.db[x*BANDS+b]);heatmap=Bitmap.createBitmap(pixels,r.windows,BANDS,Bitmap.Config.ARGB_8888);setContentDescription("Spectrogramme, temps en abscisse et fréquence en ordonnée");refresh();}
   float d(float v){return StudioUi.dp(getContext(),v);}
   int color(float db){float v=Math.max(0,Math.min(1,(db+80)/80));return palette[Math.round(v*255)];}
   float freq(int b){return 40*(float)Math.pow(Math.min(20000,r.rate*.5)/40,(b+.5)/BANDS);}
   void refresh(){int band=0;for(int b=1;b<BANDS;b++)if(r.db[selected*BANDS+b]>r.db[selected*BANDS+band])band=b;double sec=r.windows==1?0:Math.max(0,r.seconds-N/(double)r.rate)*selected/(r.windows-1);info.setText(String.format(Locale.FRANCE,"%.1f s · bande dominante ≈ %.0f Hz · %.1f dBFS",sec,freq(band),r.db[selected*BANDS+band]));}
   void text(Canvas c,String s,float x,float y){paint.setColor(0xffc7c2d4);paint.setTextSize(d(10));c.drawText(s,x,y,paint);}
   @Override protected void onDraw(Canvas c){super.onDraw(c);float left=d(42),top=d(6),right=getWidth()-d(5),bottom=getHeight()-d(25),w=Math.max(1,right-left),h=Math.max(1,bottom-top);
-   c.drawColor(0xff101018);for(int x=0;x<r.windows;x++)for(int b=0;b<BANDS;b++){paint.setColor(color(r.db[x*BANDS+b]));float y=bottom-h*(b+1)/BANDS;c.drawRect(left+w*x/r.windows,y,left+w*(x+1)/r.windows+.5f,y+h/BANDS+.5f,paint);}
+   c.drawColor(0xff101018);paint.setFilterBitmap(false);c.drawBitmap(heatmap,null,new RectF(left,top,right,bottom),paint);
    for(int hz:new int[]{50,100,250,1000,4000,16000}){if(hz>Math.min(20000,r.rate/2))continue;float y=bottom-h*(float)(Math.log(hz/40.0)/Math.log(Math.min(20000,r.rate*.5)/40));text(c,hz>=1000?(hz/1000)+"k":""+hz,d(3),y+d(3));}
    float x=left+w*(selected+.5f)/r.windows;paint.setColor(Color.WHITE);paint.setStrokeWidth(d(1));c.drawLine(x,top,x,bottom,paint);text(c,"0 s",left,bottom+d(16));String end=String.format(Locale.FRANCE,"%.1f s",r.seconds);paint.setTextSize(d(10));text(c,end,right-paint.measureText(end),bottom+d(16));
   }
