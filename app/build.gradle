@@ -8,7 +8,7 @@ android {
   minSdk 28
   targetSdk 35
   versionCode 52
-  versionName '0.13.8-diagnostics'
+  versionName '0.13.9-usb-session'
   ndk { abiFilters 'arm64-v8a' }
   externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
  }

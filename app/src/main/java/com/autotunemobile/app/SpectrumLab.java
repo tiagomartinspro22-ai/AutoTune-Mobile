@@ -28,8 +28,8 @@ final class SpectrumLab {
   ScrollView scroll=new ScrollView(host);scroll.addView(l);new AlertDialog.Builder(host).setTitle("Spectrum Lab").setView(scroll).setPositiveButton("Fermer",null).show();
  }
  private static final class Plot extends View {
-  final Result r;final TextView info;final Paint paint=new Paint(3);final int[] palette=new int[256];final int[] pixels;final Bitmap heatmap;int selected=0;
-  Plot(Context c,Result r,TextView i){super(c);this.r=r;info=i;for(int k=0;k<palette.length;k++){float v=k/255f;palette[k]=Color.HSVToColor(new float[]{260-210*v,.85f,.12f+.88f*v});}pixels=new int[r.windows*BANDS];for(int x=0;x<r.windows;x++)for(int b=0;b<BANDS;b++)pixels[(BANDS-1-b)*r.windows+x]=color(r.db[x*BANDS+b]);heatmap=Bitmap.createBitmap(pixels,r.windows,BANDS,Bitmap.Config.ARGB_8888);setContentDescription("Spectrogramme, temps en abscisse et fréquence en ordonnée");refresh();}
+  final Result r;final TextView info;final Paint paint=new Paint(3);final int[] palette=new int[256];final Bitmap heatmap;int selected=0;
+  Plot(Context c,Result r,TextView i){super(c);this.r=r;info=i;for(int k=0;k<palette.length;k++){float v=k/255f;palette[k]=Color.HSVToColor(new float[]{260-210*v,.85f,.12f+.88f*v});}int[] pixels=new int[r.windows*BANDS];for(int x=0;x<r.windows;x++)for(int b=0;b<BANDS;b++)pixels[(BANDS-1-b)*r.windows+x]=color(r.db[x*BANDS+b]);heatmap=Bitmap.createBitmap(pixels,r.windows,BANDS,Bitmap.Config.ARGB_8888);setContentDescription("Spectrogramme, temps en abscisse et fréquence en ordonnée");refresh();}
   float d(float v){return StudioUi.dp(getContext(),v);}
   int color(float db){float v=Math.max(0,Math.min(1,(db+80)/80));return palette[Math.round(v*255)];}
   float freq(int b){return 40*(float)Math.pow(Math.min(20000,r.rate*.5)/40,(b+.5)/BANDS);}
