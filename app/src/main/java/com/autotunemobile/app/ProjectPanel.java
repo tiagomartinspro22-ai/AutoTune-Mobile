@@ -136,9 +136,9 @@ final class ProjectPanel extends LinearLayout {
    String restoreKey="muteRestore:"+file.getAbsolutePath();android.content.SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);
    Button mute=StudioUi.button(host,"M",false);mute.setContentDescription("Couper ou restaurer "+label);strip.addView(mute,new LayoutParams(-1,-2));
    Runnable sync=()->{value.setText(gainDb(slider.getProgress()));StudioUi.styleButton(mute,slider.getProgress()==0);};sync.run();
-   java.util.function.IntConsumer apply=v->{levels.put(file,v);session.volume(file,v);prefs.edit().putInt("vol:"+file.getAbsolutePath(),v).apply();sync.run();};
-   slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean user){if(user){if(v>0)prefs.edit().putInt(restoreKey,v).apply();apply.accept(v);}}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
-   mute.setOnClickListener(v->{int current=slider.getProgress();if(current>0)prefs.edit().putInt(restoreKey,current).apply();int next=current>0?0:Math.max(1,Math.min(100,prefs.getInt(restoreKey,80)));slider.setProgress(next);apply.accept(next);});
+   java.util.function.IntConsumer apply=v->{levels.put(file,v);session.volume(file,v);android.content.SharedPreferences.Editor edit=prefs.edit().putInt("vol:"+file.getAbsolutePath(),v);if(v>0)edit.putInt(restoreKey,v);edit.apply();sync.run();};
+   slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean user){if(user)apply.accept(v);}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+   mute.setOnClickListener(v->{int current=slider.getProgress();int next=current>0?0:Math.max(1,Math.min(100,prefs.getInt(restoreKey,80)));slider.setProgress(next);apply.accept(next);});
    if(instrumental&&!CoverPair.audible(file,coverGuide()))strip.addView(StudioUi.label(host,"Source inactive",10,StudioUi.MUTED));
   }
  }
