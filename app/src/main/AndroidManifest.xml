@@ -9,7 +9,7 @@
  <application android:label="hiji" android:icon="@drawable/hiji_logo" android:roundIcon="@drawable/hiji_logo" android:theme="@style/StudioTheme" android:allowBackup="false">
   <service android:name=".MonitorService" android:exported="false" android:foregroundServiceType="microphone"/>
   <activity android:name=".AudientActivity" android:exported="false"/>
-  <activity android:name=".MainActivity" android:exported="true">
+  <activity android:name=".MainActivity" android:configChanges="screenSize|smallestScreenSize|orientation|screenLayout|keyboardHidden" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
  </application>

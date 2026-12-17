@@ -5,8 +5,7 @@ import android.view.*;
 import java.util.*;
 /** Shared arrangement timeline with persistent clip offsets and draggable playhead. */
 final class TakeTimeline extends View {
- static final int[] COLORS={0xffa990e8,0xff65a6dc,0xff65c3b0,0xffc9a46e,0xffb88bc3,0xff80b8c5};
- private static final int HEADER=26,ROW=64;
+ private static final int HEADER=38,ROW=68;
  static final class Clip {
   final String name;final float seconds,offset;final float[] peaks;
   Clip(String n,float s,float[] p){this(n,s,p,0);}
@@ -23,51 +22,180 @@ final class TakeTimeline extends View {
  private Clip live;
  private int liveRow=-1;
  boolean isScrubbing(){return scrub;}
- private final ArrayList<Float> livePeaks=new ArrayList<>();
- TakeTimeline(Context c,Listener l){super(c);listener=l;setBackgroundColor(0xff08080c);setContentDescription("Vue des prises audio, sélectionner une ligne pour écouter");}
+ private float[] liveSamples=new float[512];
+ private int liveCount;
+ TakeTimeline(Context c,Listener l){super(c);listener=l;setBackgroundColor(StudioUi.BG);setContentDescription("Vue des prises audio, sélectionner une ligne pour écouter");}
  void setCoverAudible(int original,int backing,boolean guide){coverOriginalRow=original;coverBackingRow=backing;coverGuide=guide;invalidate();}
  private boolean coverMuted(int i){return i==coverOriginalRow&&!coverGuide||i==coverBackingRow&&coverGuide;}
  void setClips(List<Clip> c,int sel){clips=new ArrayList<>(c);selected=sel;requestLayout();invalidate();}
- void beginLive(String name,float offset,int row){liveRow=row;livePeaks.clear();live=new Clip(name,0,new float[0],offset);followPosition(offset);requestLayout();invalidate();}
- void updateLive(float seconds,float peak){if(live==null)return;if(livePeaks.size()<45000)livePeaks.add(Math.max(0,Math.min(1,peak)));float[] a=new float[livePeaks.size()];for(int i=0;i<a.length;i++)a[i]=livePeaks.get(i);live=new Clip(live.name,seconds,a,live.offset);followPosition(live.offset+seconds);invalidate();}
- Clip snapshotLive(){return live==null?null:new Clip("Voix traitée",live.seconds,live.peaks.clone(),live.offset);}
- void endLive(){liveRow=-1;live=null;livePeaks.clear();requestLayout();invalidate();}
- private List<Clip> visibleClips(){ArrayList<Clip> all=new ArrayList<>(clips);if(live!=null&&liveRow<0)all.add(live);return all;}
+ void beginLive(String name,float offset,int row){
+  liveRow=row;liveCount=0;live=new Clip(name,0,new float[0],offset);
+  followPosition(offset);requestLayout();reveal(row<0?clips.size():row);invalidate();
+ }
+ void updateLive(float seconds,float peak){
+  if(live==null)return;
+  if(liveCount==liveSamples.length)liveSamples=Arrays.copyOf(liveSamples,2*liveCount);
+  liveSamples[liveCount++]=Math.max(0,Math.min(1,peak));
+  live=new Clip(live.name,seconds,liveSamples,live.offset);
+  followPosition(live.offset+seconds);
+ }
+ Clip snapshotLive(){return live==null?null:new Clip("Voix traitée",live.seconds,Arrays.copyOf(liveSamples,liveCount),live.offset);}
+ void endLive(){liveRow=-1;live=null;liveCount=0;requestLayout();invalidate();}
  void setSelection(int i){if(selected!=i){selected=i;invalidate();}}
  void setPosition(float s){if(Math.abs(s-position)>.015f){position=s;invalidate();}}
  void followPosition(float s){if(scrub)return;position=Math.max(0,s);if(position<scroll||position>scroll+secondsVisible()*.82f)scroll=Math.max(0,position-secondsVisible()*.32f);invalidate();}
  float cursor(){return position;}
- private float d(float v){return StudioUi.dp(getContext(),v);}
- private float labelWidth(){return Math.min(d(176),getWidth()*.28f);}
- private float secondsVisible(){return 12f;}
+ private int zoom=StudioScale.DEFAULT;
+ private float fitSpan;
+ private final Path handle=new Path();
+ private final RectF rect=new RectF();
+ private final Typeface medium=Typeface.create("sans-serif-medium",Typeface.NORMAL);
+ private final float density=getResources().getDisplayMetrics().density;
+ private float d(float v){return v*density;}
+ private float labelWidth(){return Math.min(d(138),Math.max(d(82),getWidth()*.255f));}
+ private float secondsVisible(){return fitSpan>0?fitSpan:StudioScale.WINDOWS[zoom];}
  private float pxPerSecond(){return Math.max(1,getWidth()-labelWidth())/secondsVisible();}
- private float duration(){float max=12;for(Clip c:visibleClips())max=Math.max(max,c.offset+c.seconds);return max;}
- @Override protected void onMeasure(int w,int h){setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(HEADER+Math.max(4,clips.size()+(live==null||liveRow>=0?0:1))*ROW+58),h));}
- private void fill(Canvas c,int color,float l,float t,float r,float b){p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);}
- private void text(Canvas c,String s,float x,float y,float size,int color){p.setColor(color);p.setStyle(Paint.Style.FILL);p.setTextSize(d(size));c.drawText(s,x,y,p);}
- private void line(Canvas c,float x,float y,float xx,float yy,int color,float width){p.setColor(color);p.setStrokeWidth(d(width));c.drawLine(x,y,xx,yy,p);}
- @Override protected void onDraw(Canvas c){
-  super.onDraw(c);List<Clip> rows=visibleClips();float left=labelWidth(),header=d(HEADER),rh=d(ROW),pp=pxPerSecond(),right=getWidth();
-  fill(c,0xff101318,0,0,right,header);text(c,String.format(Locale.FRANCE,"%02d:%04.1f",(int)position/60,position%60),d(8),d(17),11,0xffdad7e4);
-  c.save();c.clipRect(left,0,right,getHeight());
-  for(int s=(int)Math.floor(scroll);s<=scroll+secondsVisible()+1;s++){float x=left+(s-scroll)*pp;line(c,x,0,x,getHeight(),s%2==0?0xff30303e:0xff1a1a23,1);if(s%2==0)text(c,s+"s",x+d(4),d(17),11,0xffb5b1c6);}
-  for(int i=0;i<rows.size();i++){Clip clip=rows.get(i);float y=header+i*rh;int col=coverMuted(i)?0xff666575:i==clips.size()?0xffff536b:COLORS[i%COLORS.length];float x=left+(clip.offset-scroll)*pp,w=clip.seconds*pp;
-   if((i==selected||i==clips.size()))fill(c,(col&0xffffff)|0x18000000,left,y,right,y+rh);
-   float top=y+d(5),bottom=y+rh-d(6);
-   if(w>0&&x+w>left){RectF rect=new RectF(x,top,x+w,bottom);p.setColor((col&0xffffff)|0x29000000);p.setStyle(Paint.Style.FILL);c.drawRoundRect(rect,d(2),d(2),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor(col);c.drawRoundRect(rect,d(2),d(2),p);p.setStyle(Paint.Style.FILL);
-    if(clip.peaks.length>0){float mid=(top+bottom)/2;int first=Math.max(0,(int)((left-x)/w*clip.peaks.length));int last=Math.min(clip.peaks.length,(int)((right-x)/w*clip.peaks.length)+1);for(int k=first;k<last;k++){float xx=x+w*(k+.5f)/clip.peaks.length;float amp=clip.peaks[k]*(bottom-top)*.43f;line(c,xx,mid-amp,xx,mid+amp,col,1);}}
-   }
-   if(live!=null&&i==liveRow){float lx=left+(live.offset-scroll)*pp,lw=live.seconds*pp;fill(c,0xff73283c,lx,top,lx+lw,bottom);for(int k=0;k<live.peaks.length;k++){float xx=lx+lw*(k+.5f)/Math.max(1,live.peaks.length);float amp=live.peaks[k]*(bottom-top)*.43f;line(c,xx,(top+bottom)/2-amp,xx,(top+bottom)/2+amp,0xffff536b,1);}}
-   line(c,left,y+rh,right,y+rh,0xff20202a,1);
-  }
-  float play=left+(position-scroll)*pp;if(play>=left&&play<=right){line(c,play,header,play,getHeight(),0xfff9f7ff,1.3f);p.setColor(0xfff9f7ff);c.drawCircle(play,header,d(5),p);Path handle=new Path();handle.moveTo(play-d(8),header-d(12));handle.lineTo(play+d(8),header-d(12));handle.lineTo(play,header);handle.close();c.drawPath(handle,p);}c.restore();
-  for(int i=0;i<rows.size();i++){float y=header+i*rh;int col=coverMuted(i)?0xff666575:i==clips.size()?0xffff536b:COLORS[i%COLORS.length];fill(c,(i==selected||i==clips.size())?((col&0xffffff)|0x33000000):0xff191923,0,y,left,y+rh);
-   String n=rows.get(i).name;p.setTextSize(d(12));while(n.length()>1&&p.measureText(n)>left-d(14)){n=n.substring(0,n.length()-1);}text(c,n,d(8),y+d(26),12,col);
-   text(c,(i==coverOriginalRow||i==coverBackingRow)?(coverMuted(i)?"Muette":"Audible"):(i==selected||i==clips.size())? (i==clips.size()||live!=null&&i==liveRow?"● REC":"Sélectionnée"):rows.get(i).seconds==0?"Vide":"",d(8),y+d(45),10,0xffc2bed2);line(c,0,y+rh,left,y+rh,0xff252530,1);
-  }
-  float plusY=header+rows.size()*rh;fill(c,0xff14141c,0,plusY,right,plusY+d(46));text(c,"＋ Ajouter une piste",d(14),plusY+d(28),13,StudioUi.ACC);line(c,0,plusY+d(46),right,plusY+d(46),0xff252530,1);
-  line(c,left,0,left,getHeight(),0xff343344,1);
+ private float duration(){
+  float max=position;
+  for(Clip clip:clips)max=Math.max(max,clip.offset+clip.seconds);
+  if(live!=null)max=Math.max(max,live.offset+live.seconds);
+  return max;
  }
+ void zoomBy(int steps){
+  float old=secondsVisible();
+  if(steps==0){
+   fitSpan=Math.max(3,Math.min(ClipOffset.MAX/1000f,duration()*1.04f));
+   scroll=0;
+  }else{
+   if(fitSpan>0){
+    zoom=0;
+    while(zoom<StudioScale.WINDOWS.length-1 && StudioScale.WINDOWS[zoom]<fitSpan)zoom++;
+    if(steps>0 && StudioScale.WINDOWS[zoom]>fitSpan)zoom--;
+    fitSpan=0;
+   }
+   zoom=Math.max(0,Math.min(StudioScale.WINDOWS.length-1,zoom+steps));
+   scroll=StudioScale.anchor(scroll,old,secondsVisible(),position,ClipOffset.MAX/1000f);
+  }
+  invalidate();
+ }
+ void resetView(){scroll=0;fitSpan=0;zoom=StudioScale.DEFAULT;invalidate();}
+ private int rowCount(){return clips.size()+(live==null||liveRow>=0?0:1);}
+ private void reveal(int row){
+  post(()->{
+   if(row>=0&&row<rowCount()){
+    int top=(int)d(HEADER+row*ROW);
+    requestRectangleOnScreen(new Rect(0,top,getWidth(),top+(int)d(ROW)),true);
+   }
+  });
+ }
+ void revealSelection(){reveal(selected);}
+ @Override protected void onMeasure(int w,int h){
+  setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(HEADER+rowCount()*ROW+86),h));
+ }
+ private void fill(Canvas c,int color,float l,float t,float r,float b){
+  p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);
+ }
+ private void text(Canvas c,String s,float x,float y,float size,int color){
+  p.setColor(color);p.setStyle(Paint.Style.FILL);p.setTextSize(d(size));c.drawText(s,x,y,p);
+ }
+ private void line(Canvas c,float x,float y,float xx,float yy,int color,float width){
+  p.setColor(color);p.setStrokeWidth(d(width));c.drawLine(x,y,xx,yy,p);
+ }
+ private String ruler(float seconds,float tick){
+  int integral=Math.round(seconds);
+  if(tick<1)return String.format(Locale.ROOT,tick<.1f?"%.2f":"%.1f",seconds);
+  return String.format(Locale.ROOT,"%d:%02d",integral/60,integral%60);
+ }
+ private void waveform(Canvas c,float x,float width,float top,float bottom,int color,float[] peaks,int count){
+  if(width<=0 || x+width<labelWidth() || x>getWidth())return;
+  float mid=(top+bottom)/2;
+  rect.set(x,top,x+width,bottom);
+  p.setStyle(Paint.Style.FILL);p.setColor((color&0xffffff)|0x31000000);
+  c.drawRoundRect(rect,d(6),d(6),p);
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1));p.setColor((color&0xffffff)|0xa5000000);
+  c.drawRoundRect(rect,d(6),d(6),p);
+  p.setStyle(Paint.Style.FILL);
+  if(count==0){
+   if(Math.min(x+width,getWidth())-Math.max(labelWidth(),x)>d(100))
+    text(c,"Audio importé",Math.max(x,labelWidth())+d(9),mid+d(4),11,color);
+   return;
+  }
+  float first=Math.max(x,labelWidth()),last=Math.min(x+width,getWidth());
+  line(c,first,mid,last,mid,(color&0xffffff)|0x55000000,.6f);
+  // One peak envelope per visible pixel group. Never sample outside this clip.
+  for(float xx=first;xx<last;xx+=d(2)){
+   int begin=Math.max(0,Math.min(count-1,(int)((xx-x)/width*count)));
+   int end=Math.min(count,Math.max(begin+1,(int)((xx+d(2)-x)/width*count)));
+   float peak=0;for(int j=begin;j<end;j++)peak=Math.max(peak,peaks[j]);
+   float amp=Math.min(1,peak)*(bottom-top)*.455f;
+   line(c,xx,mid-amp,xx,mid+amp,color,1.35f);
+  }
+ }
+ @Override protected void onDraw(Canvas c){
+  super.onDraw(c);
+  float left=labelWidth(),header=d(HEADER),rh=d(ROW),pp=pxPerSecond(),right=getWidth();
+  int rows=rowCount();float end=header+rows*rh;
+  p.setTypeface(medium);
+  fill(c,StudioUi.PANEL,0,0,right,header);
+  text(c,rows==1?"1 PISTE":rows+" PISTES",d(10),d(23),10,StudioUi.MUTED);
+  c.save();c.clipRect(left,0,right,end);
+  float step=StudioScale.tick(secondsVisible(),Math.max(1,(right-left)/density));
+  for(int n=(int)(scroll/step);n*step<=scroll+secondsVisible()+step;n++){
+   float x=left+(n*step-scroll)*pp;
+   line(c,x,header-d(8),x,end,0xff353542,.8f);
+   text(c,ruler(n*step,step),x+d(4),d(21),10,StudioUi.MUTED);
+   for(int sub=1;sub<4;sub++){
+    float xx=x+pp*step*sub/4;
+    line(c,xx,header-d(4),xx,end,0xff1e1e28,.7f);
+   }
+  }
+  for(int i=0;i<rows;i++){
+   float y=header+i*rh;
+   boolean recording=live!=null&&(i==liveRow||i==clips.size());
+   int color=coverMuted(i)?0xff898795:StudioUi.track(i);
+   if(i==selected||recording)fill(c,((recording?StudioUi.REC:color)&0xffffff)|0x10000000,left,y,right,y+rh);
+   float top=y+d(7),bottom=y+rh-d(7);
+   if(i<clips.size()){
+    Clip clip=clips.get(i);
+    waveform(c,left+(clip.offset-scroll)*pp,clip.seconds*pp,top,bottom,color,clip.peaks,clip.peaks.length);
+   }
+   if(recording)waveform(c,left+(live.offset-scroll)*pp,live.seconds*pp,top,bottom,StudioUi.REC,liveSamples,liveCount);
+   line(c,left,y+rh,right,y+rh,0xff262631,1);
+  }
+  float play=left+(position-scroll)*pp;
+  if(play>=left&&play<=right){
+   int color=live==null?StudioUi.FG:StudioUi.REC;
+   line(c,play,header-d(5),play,end,color,1.5f);
+   handle.rewind();handle.moveTo(play-d(7),header-d(15));handle.lineTo(play+d(7),header-d(15));
+   handle.lineTo(play+d(7),header-d(7));handle.lineTo(play,header);handle.lineTo(play-d(7),header-d(7));handle.close();
+   p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawPath(handle,p);
+  }
+  c.restore();
+  for(int i=0;i<rows;i++){
+   float y=header+i*rh;
+   boolean recording=live!=null&&(i==liveRow||i==clips.size());
+   int col=recording?StudioUi.REC:coverMuted(i)?0xff9998a9:StudioUi.track(i);
+   Clip clip=i==clips.size()?live:clips.get(i);
+   fill(c,i==selected||recording?((col&0xffffff)|0x2d000000):0xff181820,0,y,left,y+rh);
+   fill(c,col,0,y,d(i==selected?4:2),y+rh);
+   String name=clip.name;
+   p.setTextSize(d(12));
+   int cut=p.breakText(name,true,left-d(18),null);
+   if(cut<name.length())name=name.substring(0,Math.max(0,cut-1))+"…";
+   text(c,(i<9?"0":"")+(i+1),d(10),y+d(18),10,col);
+   text(c,name,d(10),y+d(37),12,StudioUi.FG);
+   String state=recording?"● REC":coverMuted(i)?"Muette":clip.seconds>0?StudioScale.clock(clip.seconds):clip.name.contains("vide")?"Vide":"…";
+   text(c,state,d(10),y+d(55),10,recording?StudioUi.REC:StudioUi.MUTED);
+   line(c,0,y+rh,left,y+rh,0xff30303c,1);
+  }
+  line(c,left,0,left,end,0xff30303c,1);
+  if(live==null){
+   fill(c,0xff191821,0,end,right,end+d(50));
+   text(c,"＋    Ajouter une piste voix",d(16),end+d(31),14,StudioUi.ACC);
+   text(c,rows==0?"Importe une instru avec Ajouter, ou lance REC.":"Appui long sur une piste pour la modifier.",d(14),end+d(73),11,StudioUi.MUTED);
+  }
+ }
+
  private float atX(float x){return Math.max(0,Math.min(ClipOffset.MAX/1000f,scroll+(x-labelWidth())/pxPerSecond()));}
  @Override public boolean onTouchEvent(MotionEvent e){
   switch(e.getActionMasked()){
@@ -78,12 +206,12 @@ final class TakeTimeline extends View {
    case MotionEvent.ACTION_MOVE:
     if(longPressed)return true;if(Math.abs(e.getX()-downX)>d(8)||Math.abs(e.getY()-downY)>d(8))removeCallbacks(hold);
     if(scrub){float x=e.getX();if(x>getWidth()-d(18))scroll=Math.min(ClipOffset.MAX/1000f-secondsVisible(),scroll+.2f);else if(x<labelWidth()+d(18))scroll=Math.max(0,scroll-.2f);setPosition(atX(x));invalidate();return true;}
-    if(downX>=labelWidth()&&Math.abs(e.getX()-downX)>d(10)){drag=true;getParent().requestDisallowInterceptTouchEvent(true);scroll=Math.max(0,Math.min(Math.max(0,duration()-secondsVisible()),originScroll+(downX-e.getX())/pxPerSecond()));invalidate();}return true;
+    if(live==null&&downX>=labelWidth()&&Math.abs(e.getX()-downX)>d(10)){drag=true;getParent().requestDisallowInterceptTouchEvent(true);scroll=Math.max(0,Math.min(Math.max(0,duration()-secondsVisible()),originScroll+(downX-e.getX())/pxPerSecond()));invalidate();}return true;
    case MotionEvent.ACTION_UP:
     removeCallbacks(hold);getParent().requestDisallowInterceptTouchEvent(false);if(longPressed){longPressed=false;scrub=false;return true;}
     if(scrub){scrub=false;setPosition(atX(e.getX()));listener.seek(position);performClick();return true;}
-    if(!drag&&Math.abs(e.getY()-downY)<d(16)&&live==null){float addY=d(HEADER+clips.size()*ROW);if(downY>=addY&&downY<addY+d(46)&&e.getY()>=addY&&e.getY()<addY+d(46)){listener.addTrack();performClick();return true;}int row=(int)((e.getY()-d(HEADER))/d(ROW));if(e.getY()>=d(HEADER)&&row>=0&&row<clips.size())listener.select(row);if(e.getX()>=labelWidth())listener.seek(atX(e.getX()));performClick();}return true;
-   case MotionEvent.ACTION_CANCEL:removeCallbacks(hold);longPressed=false;scrub=false;getParent().requestDisallowInterceptTouchEvent(false);return true;
+    if(!drag&&Math.abs(e.getY()-downY)<d(16)&&live==null){float addY=d(HEADER+clips.size()*ROW);if(downY>=addY&&downY<addY+d(50)&&e.getY()>=addY&&e.getY()<addY+d(50)){listener.addTrack();performClick();return true;}int row=(int)((e.getY()-d(HEADER))/d(ROW));if(e.getY()>=d(HEADER)&&row>=0&&row<clips.size())listener.select(row);if(e.getX()>=labelWidth()&&e.getY()<addY)listener.seek(atX(e.getX()));performClick();}return true;
+   case MotionEvent.ACTION_CANCEL:if(scrub)setPosition(beforeTouch);removeCallbacks(hold);longPressed=false;scrub=false;getParent().requestDisallowInterceptTouchEvent(false);return true;
   }return super.onTouchEvent(e);
  }
  @Override protected void onDetachedFromWindow(){removeCallbacks(hold);super.onDetachedFromWindow();}
