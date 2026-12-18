@@ -84,7 +84,7 @@ final class ProjectPanel extends LinearLayout {
   tools.addView(StudioUi.label(c,"Traitement d’une prise sélectionnée. L’original est conservé.",12,StudioUi.MUTED));
   cleanVoice=StudioUi.button(c,"Voice Cleaner · doux",false);StudioUi.action(tools,cleanVoice);cleanVoice.setOnClickListener(v->renderVoice(VocalEngineer.CLEAN));
   autoVocal=StudioUi.button(c,"AutoMix vocal · niveau & dynamique",true);StudioUi.action(tools,autoVocal);autoVocal.setOnClickListener(v->renderVoice(VocalEngineer.MIX));
-  Button flow=StudioUi.button(c,"Flow AI · placement des paroles",true);StudioUi.action(tools,flow);flow.setOnClickListener(v->showFlow());
+  Button flow=StudioUi.button(c,"Flow AI · paroles synchronisées",true);StudioUi.action(tools,flow);flow.setOnClickListener(v->showFlow());
   refresh(null);update();
  }
  private File selectedProject(){int i=projects.getSelectedItemPosition();return i>=0&&i<dirs.size()?dirs.get(i):null;}
@@ -94,7 +94,13 @@ final class ProjectPanel extends LinearLayout {
  private void refreshTakes(){File previous=selectedTake();wavs.clear();ArrayList<String> a=new ArrayList<>();File p=selectedProject();if(p!=null){File[] fs=p.listFiles(File::isDirectory);if(fs!=null){Arrays.sort(fs,Comparator.comparingLong(File::lastModified).thenComparing(File::getName));for(File folder:fs){if(folder.getName().startsWith(".")||SafeCapture.hidden(folder))continue;List<File> leaves;try{leaves=TrackEdit.leaves(folder);}catch(IOException ex){leaves=Collections.singletonList(folder);message.setText(ex.getMessage());}for(File leaf:leaves){File take=PunchEdit.active(leaf);if(EmptyTrack.visible(take)){wavs.add(new File(take,EmptyTrack.NAME));a.add("Piste voix vide");}for(String n:new String[]{CoverPair.ORIGINAL,"instrumental.audio","wet.wav","raw.wav","external.wav","clean.wav","automix.wav"}){File w=new File(take,n);if(EmptyTrack.audio(w)&&!(activeTake!=null&&take.equals(activeTake))){wavs.add(w);a.add(take.getName()+" · "+(CoverPair.track(w)||n.equals("instrumental.audio")?CoverPair.label(w):n.equals("clean.wav")?"Nettoyée":n.equals("automix.wav")?"AutoMix vocal":n.equals("external.wav")?"Rendu externe":n.equals("wet.wav")?"Traitée":"Brute"));}}}}}}adapter(takes,a);if(activeTake!=null&&wavs.contains(new File(activeTake,"wet.wav")))takes.setSelection(wavs.indexOf(new File(activeTake,"wet.wav")));else if(armedTrack!=null&&wavs.contains(armedTrack))takes.setSelection(wavs.indexOf(armedTrack));else if(previous!=null&&wavs.contains(previous))takes.setSelection(wavs.indexOf(previous));loadTimeline();}
  private void loadTimeline(){
   int rev=++waveformRevision;ArrayList<File> files=new ArrayList<>();for(File w:wavs){if(w.getName().equals("raw.wav")&&wavs.contains(new File(w.getParentFile(),"wet.wav")))continue;files.add(w);}Map<File,Integer> oldOrder=new HashMap<>();for(int i=0;i<laneFiles.size();i++)oldOrder.putIfAbsent(TrackEdit.top(laneFiles.get(i).getParentFile()),i);files.sort(Comparator.comparingInt((File w)->CoverPair.original(w)?0:w.getName().equals("instrumental.audio")?1:2).thenComparingInt(w->oldOrder.getOrDefault(TrackEdit.top(w.getParentFile()),Integer.MAX_VALUE)));laneFiles.clear();laneFiles.addAll(files);updateArmed();refreshCoverToggle();rebuildMixer();
-  String id=projectId();if(!id.equals(displayedProject)){displayedProject=id;waveCache.clear();previewOnly.clear();}
+  int backingCount=0;
+  for(File f:files)if(CoverPair.original(f)||f.getName().equals("instrumental.audio"))backingCount++;
+  timeline.setBackingCount(backingCount);
+  String id=projectId();
+  if(!id.equals(displayedProject)){
+   displayedProject=id;waveCache.clear();previewOnly.clear();restoreFlow(id);
+  }
   ArrayList<TakeTimeline.Clip> placeholder=new ArrayList<>();for(File file:files)placeholder.add(waveCache.getOrDefault(file,new TakeTimeline.Clip(EmptyTrack.is(file)?"Voix vide":CoverPair.track(file)||file.getName().equals("instrumental.audio")?CoverPair.label(file):file.getName().equals("external.wav")?"Audio importé":"Voix",0,new float[0])));timeline.setClips(placeholder,laneSelection());
   Map<File,TakeTimeline.Clip> cached=new HashMap<>(waveCache);Set<File> needsRead=new HashSet<>(previewOnly);
   io.execute(()->{ArrayList<TakeTimeline.Clip> clips=new ArrayList<>();
@@ -359,7 +365,7 @@ final class ProjectPanel extends LinearLayout {
  }
  private void playSession(){
   if(MonitorService.nativeRecording()||preparingRecord)return;if(session.active()){stopPlayback();return;}
-  List<File> files=playbackFiles();if(files.isEmpty())return;
+  List<File> files=playbackFiles();if(files.isEmpty())return;timeline.revealFlow();
   session.prepare(files,levels,pendingSeek,new SessionPlayback.Events(){public void ready(){sessionPlaying=session.start()&&session.active();}public void error(String msg){sessionPlaying=false;message.setText(msg);}public void ended(){sessionPlaying=false;pendingSeek=ClipOffset.clamp(Math.round(timeline.cursor()*1000));}}); 
  }
 
@@ -477,26 +483,87 @@ final class ProjectPanel extends LinearLayout {
   }).show();
  }
 
- /** Flow placement v0: local onset periodicity and deterministic lyric timing; no neural voice synthesis. */
+ /** Only the text and the user's placement choices are saved, locally per project. */
+ private int flowRevision;
+ private android.content.SharedPreferences flowPrefs(){
+  return host.getSharedPreferences("flow_score",Activity.MODE_PRIVATE);
+ }
+ private void restoreFlow(String id){
+  int token=++flowRevision;
+  timeline.setFlow(null);
+  if(id.isEmpty())return;
+  android.content.SharedPreferences saved=flowPrefs();
+  String text=saved.getString(id+".lyrics","");
+  if(text.isEmpty()||!saved.getBoolean(id+".visible",true))return;
+  String bpm=saved.getString(id+".bpm",""),start=saved.getString(id+".start","0");
+  int mode=saved.getInt(id+".style",0);
+  io.execute(()->{
+   try{
+    FlowScore score=new FlowScore(text,Double.parseDouble(bpm),Double.parseDouble(start),mode);
+    host.runOnUiThread(()->{
+     if(!host.isDestroyed()&&token==flowRevision&&id.equals(projectId()))timeline.setFlow(score);
+    });
+   }catch(IllegalArgumentException ignored){/* A bad draft must never prevent session loading. */}
+  });
+ }
+
+ private EditText flowNumber(String hint,String value){
+  EditText field=new EditText(host);field.setSingleLine(true);
+  field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+  field.setHint(hint);field.setText(value);field.setContentDescription(hint);
+  StudioUi.editor(field);
+  return field;
+ }
+
  void showFlow(){
   if(!canRecord()){Toast.makeText(host,"Ouvre un projet et termine les opérations en cours.",Toast.LENGTH_SHORT).show();return;}
-  File backing=null;for(File x:laneFiles)if(x.getName().equals("instrumental.audio")&&EmptyTrack.audio(x)){backing=x;break;}
-  final File source=backing;final File project=selectedProject();
-  LinearLayout panel=new LinearLayout(host);panel.setOrientation(VERTICAL);int pad=StudioUi.dp(host,12);panel.setPadding(pad,pad,pad,pad);
-  panel.addView(StudioUi.caption(host,"PLACEMENT RYTHMIQUE  /  LOCAL"));StudioUi.gap(panel,8);
-  panel.addView(StudioUi.label(host,"Colle tes paroles. Vérifie le tempo et le premier temps avant de générer. Les paroles restent intactes.",12,StudioUi.MUTED));
-  EditText lyrics=new EditText(host);lyrics.setHint("Tes paroles…");lyrics.setMinLines(4);lyrics.setMaxLines(8);lyrics.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);lyrics.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12000)});StudioUi.gap(panel,12);StudioUi.editor(lyrics);panel.addView(lyrics);
-  EditText bpm=new EditText(host);bpm.setSingleLine(true);bpm.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);bpm.setHint("BPM (40–240)");StudioUi.gap(panel,8);StudioUi.editor(bpm);panel.addView(bpm);
-  EditText start=new EditText(host);start.setSingleLine(true);start.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);start.setHint("Premier temps, secondes (0 par défaut)");StudioUi.gap(panel,8);StudioUi.editor(start);panel.addView(start);StudioUi.gap(panel,8);
-  TextView info=StudioUi.label(host,source==null?"Aucune instrumentale : tempo manuel.":"Instrumentale du projet détectée.",12,StudioUi.MUTED);panel.addView(info);
-  Button detect=StudioUi.button(host,"Estimer le tempo de l’instrumentale",false);panel.addView(detect);detect.setEnabled(source!=null);
-  Spinner style=new Spinner(host);ArrayAdapter<String> a=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,new String[]{"Naturel · croches","Mélodique · notes longues","Technique · syncopes"});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);style.setAdapter(a);style.setMinimumHeight(StudioUi.dp(host,48));panel.addView(style);
-  Button generate=StudioUi.button(host,"Générer le placement",true);panel.addView(generate);
-  TextView result=StudioUi.label(host,"",14,StudioUi.FG);result.setTextIsSelectable(true);panel.addView(result);
-  Button copy=StudioUi.button(host,"Copier le placement",false);panel.addView(copy);copy.setEnabled(false);
-  ScrollView scroll=new ScrollView(host);scroll.addView(panel);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host).setTitle("Flow AI").setView(scroll).setNegativeButton("Fermer",null).create();
+  stopPlayback();
+  File backing=null;
+  for(File x:laneFiles)if(x.getName().equals("instrumental.audio")&&EmptyTrack.audio(x)){backing=x;break;}
+  final File source=backing;
+  final String id=projectId();
+  android.content.SharedPreferences saved=flowPrefs();
+  String draft=saved.getString(id+".lyrics","");
+  LinearLayout panel=StudioUi.column(host);
+  int pad=StudioUi.dp(host,16);panel.setPadding(pad,pad,pad,pad);
+  panel.addView(StudioUi.label(host,"Une phrase par ligne. Laisse une ligne vide pour faire une pause.",14,StudioUi.FG));
+  EditText lyrics=new EditText(host);
+  lyrics.setHint("Colle tes paroles ici…");lyrics.setMinLines(4);lyrics.setMaxLines(8);
+  lyrics.setGravity(android.view.Gravity.TOP|android.view.Gravity.START);
+  lyrics.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+  lyrics.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(FlowScore.LIMIT)});
+  lyrics.setText(draft);StudioUi.gap(panel,10);StudioUi.editor(lyrics);panel.addView(lyrics);
+  StudioUi.section(panel,"TEMPO");
+  LinearLayout tempoRow=StudioUi.row(host);panel.addView(tempoRow);
+  EditText bpm=flowNumber("BPM (40–240)",saved.getString(id+".bpm",""));
+  StudioUi.weighted(tempoRow,bpm);
+  Button detect=StudioUi.button(host,"Estimer",false);
+  if(source!=null)StudioUi.weighted(tempoRow,detect);
+  TextView info=StudioUi.label(host,source==null?"Entre le tempo à la main. Tu peux ajouter l’instru après.":"Vérifie le tempo avant de chanter.",12,StudioUi.MUTED);
+  panel.addView(info);
+  StudioUi.section(panel,"DÉPART DES PAROLES EN SECONDES");
+  String initialStart=source==null?"0":Double.toString(ClipOffset.read(source.getParentFile())/1000.0);
+  EditText start=flowNumber("Départ en secondes",saved.getString(id+".start",initialStart));
+  LinearLayout entry=StudioUi.row(host);panel.addView(entry);StudioUi.weighted(entry,start);
+  Button here=StudioUi.button(host,"Au curseur",false);StudioUi.weighted(entry,here);
+  here.setOnClickListener(v->start.setText(String.format(Locale.ROOT,"%.3f",pendingSeek/1000.0)));
+  Spinner style=new Spinner(host);
+  ArrayAdapter<String> a=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,
+      new String[]{"Naturel · croches","Mélodique · notes longues","Technique · syncopes"});
+  a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+  style.setAdapter(a);style.setMinimumHeight(StudioUi.dp(host,48));panel.addView(style);
+  style.setSelection(Math.max(0,Math.min(2,saved.getInt(id+".style",0))));
+  TextView result=StudioUi.label(host,"",13,StudioUi.MINT);result.setVisibility(View.GONE);panel.addView(result);
+  Button apply=StudioUi.button(host,"Afficher sous l’instru",true);StudioUi.action(panel,apply);
+  Button copy=StudioUi.button(host,"Copier la grille détaillée",false);StudioUi.action(panel,copy);
+  Button hide=StudioUi.button(host,"Masquer les paroles",false);
+  if(!draft.isEmpty()&&saved.getBoolean(id+".visible",true))StudioUi.action(panel,hide);
+  ScrollView scroll=new ScrollView(host);scroll.addView(panel);
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host).setTitle("Flow AI · Paroles")
+      .setView(scroll).setNegativeButton("Annuler",null).create();
+
   final int[] version={0},manualTempo={0};
-  Runnable invalidate=()->{version[0]++;result.setText("");copy.setEnabled(false);generate.setEnabled(true);};
+  Runnable invalidate=()->{version[0]++;result.setVisibility(View.GONE);copy.setEnabled(true);apply.setEnabled(true);};
   android.text.TextWatcher changes=new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
@@ -504,43 +571,85 @@ final class ProjectPanel extends LinearLayout {
   };
   lyrics.addTextChangedListener(changes);bpm.addTextChangedListener(changes);start.addTextChangedListener(changes);
   style.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-   public void onItemSelected(AdapterView<?> parent,View item,int position,long id){invalidate.run();}
+   public void onItemSelected(AdapterView<?> parent,View item,int position,long itemId){invalidate.run();}
    public void onNothingSelected(AdapterView<?> parent){invalidate.run();}
   });
   dialog.setOnDismissListener(d->version[0]++);
-  generate.setOnClickListener(v->{try{
-   double tempo=Double.parseDouble(bpm.getText().toString().trim().replace(',','.'));
-   String seconds=start.getText().toString().trim().replace(',','.');
-   double at=seconds.isEmpty()?0:Double.parseDouble(seconds);
-   String words=lyrics.getText().toString();
-   if(!Double.isFinite(tempo)||tempo<40||tempo>240||!Double.isFinite(at)||at<0||at>3600||words.trim().isEmpty())throw new IllegalArgumentException();
-   int mode=style.getSelectedItemPosition(),request=++version[0];
-   generate.setEnabled(false);copy.setEnabled(false);result.setText("Calcul du placement…");
+  hide.setOnClickListener(v->{
+   if(!id.equals(projectId()))return;
+   saved.edit().putBoolean(id+".visible",false).apply();
+   flowRevision++;timeline.setFlow(null);dialog.dismiss();
+  });
+  View.OnClickListener generate=v->{
+   final boolean copying=v==copy;
+   final String text=lyrics.getText().toString();
+   if(text.trim().isEmpty()){lyrics.setError("Ajoute tes paroles.");lyrics.requestFocus();return;}
+   double tempo,at;
+   try{
+    tempo=Double.parseDouble(bpm.getText().toString().trim().replace(',','.'));
+    if(!(tempo>=40&&tempo<=240))throw new NumberFormatException();
+   }catch(NumberFormatException ex){bpm.setError("Entre un tempo de 40 à 240 BPM.");bpm.requestFocus();return;}
+   try{
+    String input=start.getText().toString().trim().replace(',','.');
+    at=input.isEmpty()?0:Double.parseDouble(input);
+    if(!(at>=0&&at<=3600))throw new NumberFormatException();
+   }catch(NumberFormatException ex){start.setError("Entre un départ de 0 à 3 600 secondes.");start.requestFocus();return;}
+   final int mode=style.getSelectedItemPosition(),request=++version[0];
+   apply.setEnabled(false);copy.setEnabled(false);
+   result.setVisibility(View.VISIBLE);result.setText("Placement en cours…");
    io.execute(()->{
-    String placement=flowPlacement(words,tempo,at,mode);
+    FlowScore built=null;
+    try{built=new FlowScore(text,tempo,at,mode);}catch(IllegalArgumentException ignored){}
+    final FlowScore score=built;
+    final String sheet=copying&&score!=null?score.timingSheet():null;
     host.runOnUiThread(()->{
-     if(host.isDestroyed()||!dialog.isShowing()||request!=version[0]||!project.equals(selectedProject()))return;
-     result.setText(placement);generate.setEnabled(true);copy.setEnabled(!placement.isEmpty());
+     if(host.isDestroyed()||!dialog.isShowing()||request!=version[0]||!id.equals(projectId()))return;
+     apply.setEnabled(true);copy.setEnabled(true);
+     if(score==null){result.setText("Vérifie les paroles et le rythme.");return;}
+     if(copying){
+      android.content.ClipboardManager cb=(android.content.ClipboardManager)host.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+      if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("hiji Flow",sheet));
+      result.setText(cb==null?"Copie indisponible.":"Grille copiée.");
+      return;
+     }
+     saved.edit().putString(id+".lyrics",text).putString(id+".bpm",Double.toString(tempo))
+         .putString(id+".start",Double.toString(at)).putInt(id+".style",mode).putBoolean(id+".visible",true).apply();
+     dialog.dismiss();flowRevision++;
+     ((MainActivity)host).showArrangement();
+     timeline.setFlow(score);
+     if(pendingSeek>=score.words[score.words.length-1].endMs)rewindShortcut();
+     timeline.revealFlow();
+     Toast.makeText(host,"Lance la lecture. Touche une phrase pour la reprendre.",Toast.LENGTH_SHORT).show();
     });
    });
-  }catch(IllegalArgumentException ex){invalidate.run();result.setText("Entre tes paroles, un tempo de 40 à 240 BPM et un départ de 0 à 3 600 s.");}});
-  copy.setOnClickListener(v->{android.content.ClipboardManager cb=(android.content.ClipboardManager)host.getSystemService(android.content.Context.CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("hiji Flow",result.getText()));});
-  detect.setOnClickListener(v->{if(source==null||!canRecord()||!project.equals(selectedProject()))return;
-   final int initial=manualTempo[0];stopPlayback();rendering=true;update();detect.setEnabled(false);info.setText("Analyse locale du rythme…");
-   io.execute(()->{File tmp=null;double found=0;try{
-    File pcm=source;try{VocalEngineer.format(pcm);}catch(IOException ex){tmp=File.createTempFile("flow_",".wav",host.getCacheDir());AudioDecode.decode(source,tmp);pcm=tmp;}
-    found=flowTempo(pcm);
-   }catch(Exception ignored){}finally{if(tmp!=null)tmp.delete();}
-   final double estimate=found;host.runOnUiThread(()->{rendering=false;if(host.isDestroyed())return;update();if(!dialog.isShowing())return;detect.setEnabled(true);
-    if(estimate>0){
-     String proposed=String.format(Locale.ROOT,"%.1f",estimate);
-     if(initial==manualTempo[0]&&bpm.getText().length()==0)bpm.setText(proposed);
-     info.setText("Estimation · "+proposed+" BPM. Vérifie le tempo et le premier temps.");
-    }
-    else info.setText("Tempo non fiable ou audio illisible. Saisis le BPM manuellement.");
-   });});
+  };
+  apply.setOnClickListener(generate);copy.setOnClickListener(generate);
+  detect.setOnClickListener(v->{
+   if(source==null||!id.equals(projectId()))return;
+   final int initial=manualTempo[0];detect.setEnabled(false);info.setText("Analyse du tempo…");
+   io.execute(()->{
+    File tmp=null;double found=0;
+    try{
+     File pcm=source;
+     try{VocalEngineer.format(pcm);}catch(IOException ex){
+      tmp=File.createTempFile("flow_",".wav",host.getCacheDir());AudioDecode.decode(source,tmp);pcm=tmp;
+     }
+     found=flowTempo(pcm);
+    }catch(Exception ignored){}finally{if(tmp!=null)tmp.delete();}
+    final double estimate=found;
+    host.runOnUiThread(()->{
+     if(host.isDestroyed()||!dialog.isShowing()||!id.equals(projectId()))return;
+     detect.setEnabled(true);
+     if(estimate>=40&&estimate<=240){
+      String proposed=String.format(Locale.ROOT,"%.1f",estimate);
+      if(initial==manualTempo[0]&&apply.isEnabled())bpm.setText(proposed);
+      info.setText("Estimation · "+proposed+" BPM. Ajuste si besoin.");
+     }else info.setText("Tempo incertain. Saisis le BPM à la main.");
+    });
+   });
   });
   dialog.show();
+  if(source!=null&&bpm.length()==0)detect.performClick();
  }
  private static double flowTempo(File pcm)throws IOException{
   VocalEngineer.Format f=VocalEngineer.format(pcm);int window=Math.max(1,f.rate/100),n=(int)Math.min(4500,f.frames()/window);
@@ -555,31 +664,6 @@ final class ProjectPanel extends LinearLayout {
    if(score>best){best=score;lagBest=lag;}}
   return best>=.18&&lagBest>0?60.0*f.rate/(window*lagBest):0;
  }
- /** Approximate French syllables: vowel groups, final mute e, no claim of phonetic accuracy. */
- private static int flowSyllables(String word){
-  String w=word.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]","");
-  if(w.isEmpty())return 0;w=w.replaceAll("qu","q").replaceAll("gu(?=[eiéèê])","g");
-  java.util.regex.Matcher m=java.util.regex.Pattern.compile("[aeiouyàâäéèêëîïôöùûüÿœæ]+").matcher(w);int count=0;while(m.find())count++;
-  if(count>1&&w.matches(".*[^aeiouyàâäéèêëîïôöùûüÿœæ]e(s|nt)?$"))count--;
-  return Math.max(1,count);
- }
- /** Output a time-stamped word grid. Every token remains unchanged; line ends reserve a breath. */
- private static String flowPlacement(String lyrics,double bpm,double start,int style){
-  StringBuilder out=new StringBuilder();long ticks=style==2?1:0;double tick=60.0/bpm/4.0;
-  for(String line:lyrics.split("\\R",-1)){
-   String trimmed=line.trim();if(trimmed.isEmpty()){ticks=((ticks+15)/16)*16+16;continue;}
-   for(String word:trimmed.split("\\s+")){
-    int syllables=flowSyllables(word);long dur=Math.max(1,syllables*(style==1?3:style==2?1:2));
-    if(style==2&&ticks%4==0)ticks++;
-    long bar=ticks/16+1;long beat=ticks%16/4+1;long sub=ticks%4;
-    out.append(String.format(Locale.ROOT,"%06.2f s  ·  M%d T%d.%d  ·  %s  [%d]%n",start+ticks*tick,bar,beat,sub+1,word,syllables));
-    ticks+=dur;if(word.matches(".*[,.!?;:]$"))ticks+=style==2?1:2;
-   }
-   ticks+=style==1?4:2;out.append("   — respiration —\n");
-  }
-  return out.toString();
- }
-
  private void releasePlayer(){if(player!=null){player.release();player=null;}play.setText("Écouter");}
  void close(){if(activeTake!=null)finishRecording();session.stop();releasePlayer();io.shutdown();}
 }

@@ -129,6 +129,7 @@ public class MainActivity extends Activity {
   int width=sidePanel?side:-1;
   if(lp.height!=height||lp.width!=width){lp.height=height;lp.width=width;drawer.setLayoutParams(lp);}
  }
+ void showArrangement(){showPage(0);}
  private void showPage(int index){
   int previous=currentPage;
   currentPage=Math.max(0,Math.min(pages.length-1,index));

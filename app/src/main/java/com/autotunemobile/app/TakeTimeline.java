@@ -19,6 +19,30 @@ final class TakeTimeline extends View {
  private int heldRow=-1;
  private final Runnable hold=this::onHold;
  private void onHold(){if(heldRow<0||drag||live!=null||getParent()==null)return;longPressed=true;scrub=false;setPosition(beforeTouch);getParent().requestDisallowInterceptTouchEvent(true);performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);listener.context(heldRow);}
+ private FlowLane flow;
+ private int backingCount;
+ private boolean downInFlow;
+ void setFlow(FlowScore score){
+  flow=score==null?null:new FlowLane(score,density);
+  requestLayout();invalidate();
+ }
+ void setBackingCount(int count){backingCount=count;}
+ private int flowIndex(){return Math.min(backingCount,clips.size());}
+ private float flowTop(){return d(HEADER+ROW*flowIndex());}
+ private float flowHeight(){return flow==null?0:d(FlowLane.HEIGHT);}
+ private float rowTop(int row){return d(HEADER+ROW*row)+(row>=flowIndex()?flowHeight():0);}
+ private boolean inFlow(float y){return flow!=null&&y>=flowTop()&&y<flowTop()+flowHeight();}
+ private float trackY(float y){return y<flowTop()?y:y-flowHeight();}
+ void revealFlow(){
+  post(()->{
+   if(flow==null||getParent()==null)return;
+   int bottom=(int)(flowTop()+flowHeight());
+   int height=((View)getParent()).getHeight();
+   int top=(int)Math.max(0,flowTop()-d(ROW));
+   if(height>0&&bottom-top>height)top=Math.max((int)flowTop(),bottom-height);
+   requestRectangleOnScreen(new Rect(0,top,getWidth(),bottom),true);
+  });
+ }
  private Clip live;
  private int liveRow=-1;
  boolean isScrubbing(){return scrub;}
@@ -30,7 +54,7 @@ final class TakeTimeline extends View {
  void setClips(List<Clip> c,int sel){clips=new ArrayList<>(c);selected=sel;requestLayout();invalidate();}
  void beginLive(String name,float offset,int row){
   liveRow=row;liveCount=0;live=new Clip(name,0,new float[0],offset);
-  followPosition(offset);requestLayout();reveal(row<0?clips.size():row);invalidate();
+  followPosition(offset);requestLayout();if(flow!=null)revealFlow();else reveal(row<0?clips.size():row);invalidate();
  }
  void updateLive(float seconds,float peak){
   if(live==null)return;
@@ -83,14 +107,14 @@ final class TakeTimeline extends View {
  private void reveal(int row){
   post(()->{
    if(row>=0&&row<rowCount()){
-    int top=(int)d(HEADER+row*ROW);
+    int top=(int)rowTop(row);
     requestRectangleOnScreen(new Rect(0,top,getWidth(),top+(int)d(ROW)),true);
    }
   });
  }
  void revealSelection(){reveal(selected);}
  @Override protected void onMeasure(int w,int h){
-  setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)d(HEADER+rowCount()*ROW+86),h));
+  setMeasuredDimension(MeasureSpec.getSize(w),resolveSize((int)(rowTop(rowCount())+d(86)),h));
  }
  private void fill(Canvas c,int color,float l,float t,float r,float b){
   p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);
@@ -134,7 +158,7 @@ final class TakeTimeline extends View {
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);
   float left=labelWidth(),header=d(HEADER),rh=d(ROW),pp=pxPerSecond(),right=getWidth();
-  int rows=rowCount();float end=header+rows*rh;
+  int rows=rowCount();float end=rowTop(rows);
   p.setTypeface(medium);
   fill(c,StudioUi.PANEL,0,0,right,header);
   text(c,rows==1?"1 PISTE":rows+" PISTES",d(10),d(23),10,StudioUi.MUTED);
@@ -150,7 +174,7 @@ final class TakeTimeline extends View {
    }
   }
   for(int i=0;i<rows;i++){
-   float y=header+i*rh;
+   float y=rowTop(i);
    boolean recording=live!=null&&(i==liveRow||i==clips.size());
    int color=coverMuted(i)?0xff898795:StudioUi.track(i);
    if(i==selected||recording)fill(c,((recording?StudioUi.REC:color)&0xffffff)|0x10000000,left,y,right,y+rh);
@@ -172,7 +196,7 @@ final class TakeTimeline extends View {
   }
   c.restore();
   for(int i=0;i<rows;i++){
-   float y=header+i*rh;
+   float y=rowTop(i);
    boolean recording=live!=null&&(i==liveRow||i==clips.size());
    int col=recording?StudioUi.REC:coverMuted(i)?0xff9998a9:StudioUi.track(i);
    Clip clip=i==clips.size()?live:clips.get(i);
@@ -189,6 +213,7 @@ final class TakeTimeline extends View {
    line(c,0,y+rh,left,y+rh,0xff30303c,1);
   }
   line(c,left,0,left,end,0xff30303c,1);
+  if(flow!=null)flow.draw(c,this,flowTop(),Math.round(position*1000),scrub);
   if(live==null){
    fill(c,0xff191821,0,end,right,end+d(50));
    text(c,"＋    Ajouter une piste voix",d(16),end+d(31),14,StudioUi.ACC);
@@ -200,17 +225,41 @@ final class TakeTimeline extends View {
  @Override public boolean onTouchEvent(MotionEvent e){
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:
-    removeCallbacks(hold);downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;longPressed=false;beforeTouch=position;heldRow=downY>=d(HEADER)?(int)((downY-d(HEADER))/d(ROW)):-1;if(live==null&&heldRow>=0&&heldRow<clips.size())postDelayed(hold,ViewConfiguration.getLongPressTimeout());else heldRow=-1;
-    scrub=live==null&&downY<d(HEADER+clips.size()*ROW)&&downX>=labelWidth()&&(downY<=d(HEADER)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
+    removeCallbacks(hold);downX=e.getX();downY=e.getY();originScroll=scroll;drag=false;longPressed=false;beforeTouch=position;
+    downInFlow=inFlow(downY);
+    float trackDown=trackY(downY);
+    heldRow=!downInFlow&&trackDown>=d(HEADER)?(int)((trackDown-d(HEADER))/d(ROW)):-1;if(live==null&&heldRow>=0&&heldRow<clips.size())postDelayed(hold,ViewConfiguration.getLongPressTimeout());else heldRow=-1;
+    scrub=!downInFlow&&live==null&&trackDown<d(HEADER+clips.size()*ROW)&&downX>=labelWidth()&&(trackDown<=d(HEADER)||Math.abs(downX-(labelWidth()+(position-scroll)*pxPerSecond()))<=d(28));
     if(scrub){getParent().requestDisallowInterceptTouchEvent(true);setPosition(atX(downX));}return true;
    case MotionEvent.ACTION_MOVE:
     if(longPressed)return true;if(Math.abs(e.getX()-downX)>d(8)||Math.abs(e.getY()-downY)>d(8))removeCallbacks(hold);
+    if(downInFlow){
+     if(Math.abs(e.getX()-downX)>d(10)||Math.abs(e.getY()-downY)>d(10))drag=true;
+     return true;
+    }
     if(scrub){float x=e.getX();if(x>getWidth()-d(18))scroll=Math.min(ClipOffset.MAX/1000f-secondsVisible(),scroll+.2f);else if(x<labelWidth()+d(18))scroll=Math.max(0,scroll-.2f);setPosition(atX(x));invalidate();return true;}
     if(live==null&&downX>=labelWidth()&&Math.abs(e.getX()-downX)>d(10)){drag=true;getParent().requestDisallowInterceptTouchEvent(true);scroll=Math.max(0,Math.min(Math.max(0,duration()-secondsVisible()),originScroll+(downX-e.getX())/pxPerSecond()));invalidate();}return true;
    case MotionEvent.ACTION_UP:
     removeCallbacks(hold);getParent().requestDisallowInterceptTouchEvent(false);if(longPressed){longPressed=false;scrub=false;return true;}
     if(scrub){scrub=false;setPosition(atX(e.getX()));listener.seek(position);performClick();return true;}
-    if(!drag&&Math.abs(e.getY()-downY)<d(16)&&live==null){float addY=d(HEADER+clips.size()*ROW);if(downY>=addY&&downY<addY+d(50)&&e.getY()>=addY&&e.getY()<addY+d(50)){listener.addTrack();performClick();return true;}int row=(int)((e.getY()-d(HEADER))/d(ROW));if(e.getY()>=d(HEADER)&&row>=0&&row<clips.size())listener.select(row);if(e.getX()>=labelWidth()&&e.getY()<addY)listener.seek(atX(e.getX()));performClick();}return true;
+    if(drag||Math.abs(e.getY()-downY)>=d(16)||live!=null)return true;
+    float up=e.getY();
+    if(downInFlow||inFlow(up)){
+     if(downInFlow&&inFlow(up)){
+      int ms=flow.seekMs(up-flowTop());
+      if(ms>=0){followPosition(ms/1000f);listener.seek(position);performClick();}
+     }
+     return true;
+    }
+    float addY=rowTop(clips.size());
+    if(downY>=addY&&downY<addY+d(50)&&up>=addY&&up<addY+d(50)){
+     listener.addTrack();performClick();return true;
+    }
+    float trackUp=trackY(up);
+    int row=(int)((trackUp-d(HEADER))/d(ROW));
+    if(trackUp>=d(HEADER)&&row>=0&&row<clips.size())listener.select(row);
+    if(e.getX()>=labelWidth()&&up<addY)listener.seek(atX(e.getX()));
+    performClick();return true;
    case MotionEvent.ACTION_CANCEL:if(scrub)setPosition(beforeTouch);removeCallbacks(hold);longPressed=false;scrub=false;getParent().requestDisallowInterceptTouchEvent(false);return true;
   }return super.onTouchEvent(e);
  }
