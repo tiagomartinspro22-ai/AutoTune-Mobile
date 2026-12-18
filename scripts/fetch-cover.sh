@@ -32,3 +32,5 @@ sha256sum "$tmp/model-ft.onnx" | cut -d' ' -f1 > app/src/main/assets/cover/uvr-f
 find "$tmp" -type f \( -iname '*license*' -o -iname '*notice*' \) | while read -r p; do
   cp "$p" "app/src/main/assets/licenses/sherpa-$(basename "$p")"
 done
+
+bash scripts/flow-voice.sh
