@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "vocal_fx.hpp"
+#include "hyperpop.hpp"
 #include "take_recorder.hpp"
 #include "creative_voice.hpp"
 #include "pcm_pipe.hpp"
@@ -43,6 +44,8 @@ std::atomic<int> classic{0},outputMidi100{-100},rateNow{48000};
 std::atomic<float> bpm{0},duck{0},warmth{0};
 std::atomic<float> comp{0},space{0},echo{0},tone{0};
 vocalfx::Rack rack;
+hyperpop::Rack pop;
+std::atomic<float> doubleMix{0},octaveMix{0},gritMix{0},chopMix{0},chopTempo{120};
 creative::Rack creativeRack;
 std::atomic<int> creativeMode{0},creativeQuality{0};
 std::atomic<float> creativeAmount{.65f},creativeSpeed{.5f},creativeWidth{1.f};
@@ -72,10 +75,11 @@ aaudio_data_callback_result_t render(AAudioStream*,void*,void* audio,int32_t fra
  }
  SkatoTelemetry t{0,-1,0,0,-1};
  if(skato && n>0){skato_advanced(skato,quality.load(),formant.load(),transition.load(),tracking.load());skato_process(skato,mono.data(),size_t(n),tuning.load()?1:0,key.load(),mode.load(),strength.load(),speedMs.load(),humanize.load(),flexTune.load(),vibrato.load(),classic.load(),&t);}
+ hyperpop::Params hp{doubleMix.load(),octaveMix.load(),gritMix.load(),chopMix.load(),chopTempo.load()};
  vocalfx::Params fx{comp.load(),space.load(),echo.load(),tone.load(),bpm.load(),duck.load(),warmth.load()};
  for(int i=0;i<n;++i){
   float processed=std::isfinite(mono[i])?mono[i]:0.f;
-  auto y=rack.process(processed,fx);
+  auto y=pop.tick(rack.process(processed,fx),hp);
   y=creativeRack.tick(y,creativeMode.load(std::memory_order_relaxed),creativeAmount.load(std::memory_order_relaxed),creativeQuality.load(std::memory_order_relaxed),creativeSpeed.load(std::memory_order_relaxed),creativeWidth.load(std::memory_order_relaxed));
   capture[i].l=y.l;capture[i].r=y.r;
   if(virtualEnabled.load(std::memory_order_relaxed))virtualPcm.push(y.l,y.r);
@@ -139,7 +143,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_autotunemobile_app_MonitorService_
  AAudioStream_setBufferSizeInFrames(out,AAudioStream_getFramesPerBurst(out)*std::clamp(static_cast<int>(bursts),1,8));
  skato=skato_create_configured(rate,latency,range);
  if(!skato)return fail("Skatotune: frequence incompatible",AAUDIO_ERROR_INVALID_RATE);
- rack.reset(rate);creativeRack.reset(rate);speakerGuard.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
+ rack.reset(rate);pop.reset(rate);creativeRack.reset(rate);speakerGuard.reset(rate);rateNow=rate;outputMidi100=-100;dspLatency=skato_latency(skato);note=-1;freq10=0;cents10=0;confidence=0;
  r=AAudioStream_requestStart(in);if(r!=AAUDIO_OK) return fail("Demarrage entree",r);
  active=true;
  r=AAudioStream_requestStart(out);if(r!=AAUDIO_OK) return fail("Demarrage sortie",r);
@@ -199,3 +203,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nat
 extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeArmMulti(JNIEnv*,jclass){std::lock_guard<std::mutex> lock(lifecycle);if(!active.load()||!multichannel)return JNI_FALSE;outputArmed=true;return JNI_TRUE;}
 extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeMuteMulti(JNIEnv*,jclass){outputArmed=false;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_autotunemobile_app_MonitorService_nativeMultiArmed(JNIEnv*,jclass){return outputArmed.load()?JNI_TRUE:JNI_FALSE;}
+
+extern "C" JNIEXPORT void JNICALL Java_com_autotunemobile_app_MonitorService_nativeHyperpop(JNIEnv*,jclass,jfloat d,jfloat o,jfloat g,jfloat cut,jfloat tempo){
+ doubleMix=std::clamp(d,0.f,1.f);octaveMix=std::clamp(o,0.f,1.f);gritMix=std::clamp(g,0.f,1.f);chopMix=std::clamp(cut,0.f,1.f);chopTempo=std::clamp(tempo,50.f,200.f);
+}

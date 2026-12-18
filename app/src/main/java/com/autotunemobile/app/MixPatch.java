@@ -4,7 +4,7 @@ import org.json.*;
 /** Portable, bounded vocal settings. No paths, commands or destructive edits. */
 final class MixPatch {
  static final Map<String,int[]> LIMITS=new LinkedHashMap<>();
- static {for(String k:new String[]{"amount","humanize","flex","vibrato","compression","reverb","delay","warmth","ducking","tracking"})LIMITS.put(k,new int[]{0,100});
+ static {for(String k:new String[]{"amount","humanize","flex","vibrato","compression","reverb","delay","warmth","ducking","tracking","doubles","octave","grit","chop"})LIMITS.put(k,new int[]{0,100});
  LIMITS.put("retune_ms",new int[]{0,200});LIMITS.put("tone",new int[]{-100,100});LIMITS.put("formant_tenths",new int[]{-30,30});}
  static Map<String,Integer> parse(String json)throws JSONException{
   JSONObject o=new JSONObject(json);

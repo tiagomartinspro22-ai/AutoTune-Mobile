@@ -42,7 +42,7 @@ public final class FlowScoreTest {
    }
   }
   reject("\n  \u00a0",120,0,0);reject("la",39,0,0);reject("la",241,0,0);
-  reject("la",Double.NaN,0,0);reject("la",120,-1,0);reject("la",120,3601,0);reject("la",120,0,3);
+  reject("la",Double.NaN,0,0);reject("la",120,-1,0);reject("la",120,3601,0);reject("la",120,0,7);
   System.out.println("FlowScore OK: cues, rests, phrase breaks, seeking, styles, widths, limits, 18,000 words");
  }
 }

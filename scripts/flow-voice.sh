@@ -12,7 +12,8 @@ lic=$main/assets/licenses
 mkdir -p "$asset" "$lic" "$jni" "$tmp"/{model,linux,ph}
 curl -fsSL --retry 3 "$base/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2" -o "$tmp/voice.tbz"
 curl -fsSL --retry 3 "$pp/piper-phonemize-1.6.1.aar" -o "$tmp/pp.aar"
-sha256sum "$tmp/voice.tbz" "$tmp/pp.aar"
+echo "375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b  $tmp/voice.tbz" | sha256sum -c -
+echo "e8cf1b31c85a199f3258144bc5c4c23b1ce942c3e5ed7fea7dd0d4227980e285  $tmp/pp.aar" | sha256sum -c -
 tar -xjf "$tmp/voice.tbz" -C "$tmp/model"
 unzip -joq "$tmp/pp.aar" 'jni/arm64-v8a/*.so' -d "$jni"
 echo "Flow AI — ARM64 binaries"
@@ -60,5 +61,10 @@ linuxlib=$(dirname "$(find "$tmp/linux" -name libsherpa-onnx-c-api.so -print -qu
 ls -lh "$linuxlib" "$tmp/ph"
 g++ -std=c++17 -O2 -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" "$main/cpp/flow_jni.cpp" -ldl -o "$tmp/ph/libcover_jni.so"
 export LD_LIBRARY_PATH="$tmp/ph:$linuxlib:${LD_LIBRARY_PATH:-}"
-javac -encoding UTF-8 -d "$tmp/classes" "$main/java/com/github/csukuangfj/piper/phonemize/PiperPhonemize.java" "$main/java/com/autotunemobile/app/FlowVoice.java" tests/FlowVoiceTest.java
-java -cp "$tmp/classes" com.autotunemobile.app.FlowVoiceTest "$tmp" "$asset/voice.zip"
+app="$main/java/com/autotunemobile/app"
+javac -encoding UTF-8 -d "$tmp/classes" "$main/java/com/github/csukuangfj/piper/phonemize/PiperPhonemize.java" "$app"/{FlowVoice,FlowScore,FlowBeat,FlowArrange,FlowRender,VocalEngineer,WavImport}.java tests/{FlowVoiceTest,FlowScoreTest,FlowArrangeTest}.java
+java -cp "$tmp/classes" com.autotunemobile.app.FlowScoreTest
+java -cp "$tmp/classes" com.autotunemobile.app.FlowArrangeTest
+java -cp "$tmp/classes" com.autotunemobile.app.FlowVoiceTest "$tmp" "$asset/voice.zip" "$asset/example.wav"
+g++ -std=c++17 -O3 -Wall -Wextra -I"$main/cpp" tests/hyperpop_test.cpp -o "$tmp/hyperpop_test"
+"$tmp/hyperpop_test"

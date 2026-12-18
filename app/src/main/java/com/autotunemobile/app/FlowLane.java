@@ -63,14 +63,24 @@ final class FlowLane {
   fill.setColor(0xff191625);c.drawRect(0,0,w,HEIGHT*d,fill);
   fill.setColor(StudioUi.ACC);c.drawRect(0,0,3*d,HEIGHT*d,fill);
   tag.setColor(StudioUi.ACC);
-  c.drawText("FLOW AI",14*d,20*d,tag);
+  c.drawText(score.style<3?"FLOW AI":FlowArrange.NAMES[score.style-3]+" "+(score.variant==0?"A":"B"),14*d,20*d,tag);
   tag.setColor(StudioUi.MUTED);
-  if(w>305*d)c.drawText(tempo,74*d,20*d,tag);
+  if(w>320*d)c.drawText(tempo,95*d,20*d,tag);
+  double phase=(ms-score.start*1000.)*score.bpm/60000.;
+  if(w>365*d&&ms<score.words[score.words.length-1].endMs){
+   int beat=Math.floorMod((int)Math.floor(phase),4);
+   for(int i=0;i<4;i++){
+    fill.setColor(i==beat?StudioUi.MINT:0xff625a75);
+    c.drawCircle(w*.53f+(i-1.5f)*12*d,16*d,(i==beat?3.5f:2.4f)*d,fill);
+   }
+  }
   String status;
   if(ms>=score.words[score.words.length-1].endMs)status="Fin des paroles";
   else if(current.startMs-ms>=500){
    status=(focus==0?"Départ dans ":"Reprise dans ")+((current.startMs-ms+999)/1000)+" s";
    tag.setColor(StudioUi.MINT);
+  }else if(ms<current.startMs&&current.startMs-ms>=150){
+   tag.setColor(StudioUi.MINT);status="Respire";
   }else status=(target+1)+" / "+rows.count;
   c.drawText(status,w-14*d-tag.measureText(status),20*d,tag);
   c.clipRect(0,30*d,w,HEIGHT*d);

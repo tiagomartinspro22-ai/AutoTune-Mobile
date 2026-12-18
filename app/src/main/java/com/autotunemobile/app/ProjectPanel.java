@@ -183,7 +183,7 @@ final class ProjectPanel extends LinearLayout {
     boolean dragging;
     public void onProgressChanged(SeekBar s,int progress,boolean user){
      if(progress>0)last[0]=progress;
-     levels.put(file,progress);session.volume(file,progress);sync.run();
+     levels.put(file,progress);session.volume(file,guideEnabled&&sessionPlaying?Math.round(.58f*progress):progress);sync.run();
      if(!dragging)save.run();
     }
     public void onStartTrackingTouch(SeekBar s){dragging=true;}
@@ -209,6 +209,11 @@ final class ProjectPanel extends LinearLayout {
   clock.setSingleLine(true);
   clock.setAutoSizeTextTypeUniformWithConfiguration(11,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);
   toolbar.addView(clock,new LayoutParams(0,StudioUi.dp(c,48),1));
+  guideButton=StudioUi.button(c,"Guide",false);
+  guideButton.setVisibility(View.GONE);guideButton.setSingleLine(true);guideButton.setTextSize(12);
+  guideButton.setPadding(StudioUi.dp(c,5),0,StudioUi.dp(c,5),0);
+  guideButton.setOnClickListener(v->toggleGuide());
+  toolbar.addView(guideButton,new LayoutParams(StudioUi.dp(c,64),StudioUi.dp(c,40)));
   Button minus=StudioUi.icon(c,16,"Dézoomer");
   Button fit=StudioUi.icon(c,22,"Afficher tout le morceau");
   Button plus=StudioUi.icon(c,0,"Zoomer");
@@ -365,8 +370,21 @@ final class ProjectPanel extends LinearLayout {
  }
  private void playSession(){
   if(MonitorService.nativeRecording()||preparingRecord)return;if(session.active()){stopPlayback();return;}
-  List<File> files=playbackFiles();if(files.isEmpty())return;timeline.revealFlow();
-  session.prepare(files,levels,pendingSeek,new SessionPlayback.Events(){public void ready(){sessionPlaying=session.start()&&session.active();}public void error(String msg){sessionPlaying=false;message.setText(msg);}public void ended(){sessionPlaying=false;pendingSeek=ClipOffset.clamp(Math.round(timeline.cursor()*1000));}}); 
+  List<File> files=playbackFiles();
+  Map<File,Integer> monitorLevels=new HashMap<>(levels);
+  if(guideFile!=null&&!guideFile.isFile())guideState(null,0,false);
+  if(guideFile!=null){
+   if(files.size()<16){
+    if(guideEnabled)for(File f:files)monitorLevels.put(f,Math.round(level(f)*.58f));
+    if(files.isEmpty()&&!guideEnabled){Toast.makeText(host,"Active le guide pour entendre la voix.",Toast.LENGTH_SHORT).show();return;}
+    files.add(guideFile);monitorLevels.put(guideFile,guideEnabled?guideLevel:0);
+   }else if(guideEnabled){
+    Toast.makeText(host,"16 pistes en lecture. Désactive le guide pour écouter le mix.",Toast.LENGTH_LONG).show();return;
+   }
+  }
+  if(files.isEmpty())return;
+  timeline.revealFlow();
+  session.prepare(files,monitorLevels,pendingSeek,new SessionPlayback.Events(){public void ready(){sessionPlaying=session.start()&&session.active();}public void error(String msg){sessionPlaying=false;message.setText(msg);Toast.makeText(host,msg,Toast.LENGTH_SHORT).show();}public void ended(){sessionPlaying=false;if(guideEnabled&&guideFile!=null){pendingSeek=0;timeline.followPosition(0);}else pendingSeek=ClipOffset.clamp(Math.round(timeline.cursor()*1000));}}); 
  }
 
  private boolean coverGuide(){return host.getPreferences(Activity.MODE_PRIVATE).getBoolean("coverGuide:"+projectId(),true);}
@@ -439,7 +457,8 @@ final class ProjectPanel extends LinearLayout {
   editButton.setEnabled(idle&&laneSelection()>=0);
   editButton.setAlpha(editButton.isEnabled()?1f:.38f);
   if(target!=null)target.setEnabled(idle);
-  coverOriginal.setEnabled(idle);coverBacking.setEnabled(idle);masterButton.setEnabled(idle&&hasAudioTracks());cleanVoice.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));autoVocal.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));importWav.setEnabled(idle&&selectedProject()!=null);record.setEnabled(MonitorService.running&&idle&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!preparingRecord&&hasAudioTracks());export.setEnabled(!rec&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));if(rec&&player!=null)releasePlayer();}
+  guideButton.setEnabled(idle);
+  coverOriginal.setEnabled(idle);coverBacking.setEnabled(idle);masterButton.setEnabled(idle&&hasAudioTracks());cleanVoice.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));autoVocal.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));importWav.setEnabled(idle&&selectedProject()!=null);record.setEnabled(MonitorService.running&&idle&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!preparingRecord&&(hasAudioTracks()||guideFile!=null));export.setEnabled(!rec&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));if(rec&&player!=null)releasePlayer();}
  private void requestMaster(){
   if(!canRecord())return;stopPlayback();pendingMaster=new ArrayList<>();for(File file:laneFiles)if(EmptyTrack.audio(file)&&CoverPair.exportable(file))pendingMaster.add(new MasterExport.Track(file,ClipOffset.read(file.getParentFile()),level(file)));if(pendingMaster.isEmpty()){pendingMaster=null;return;}
   Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,projectId().replaceFirst("_[0-9]+$","")+"_mix.wav");host.startActivityForResult(i,MASTER);
@@ -483,187 +502,96 @@ final class ProjectPanel extends LinearLayout {
   }).show();
  }
 
- /** Only the text and the user's placement choices are saved, locally per project. */
  private int flowRevision;
+ private File guideFile;
+ private boolean guideEnabled;
+ private int guideLevel;
+ private Button guideButton;
+ private FlowEditor openFlow;
  private android.content.SharedPreferences flowPrefs(){
   return host.getSharedPreferences("flow_score",Activity.MODE_PRIVATE);
  }
+ private void guideState(File wav,int level,boolean enabled){
+  if(guideFile!=null)levels.remove(guideFile);
+  guideFile=wav;guideEnabled=enabled&&wav!=null;guideLevel=level;
+  guideButton.setVisibility(wav==null?View.GONE:View.VISIBLE);
+  guideButton.setText(guideEnabled?"Guide ✓":"Guide");
+  guideButton.setContentDescription(guideEnabled?"Couper la voix guide":"Activer la voix guide");
+  StudioUi.styleButton(guideButton,guideEnabled);
+ }
+ private void toggleGuide(){
+  if(!canRecord()||guideFile==null)return;
+  if(!guideFile.isFile()){
+   guideState(null,0,false);Toast.makeText(host,"Relance Flow AI pour recréer la voix.",Toast.LENGTH_SHORT).show();return;
+  }
+  guideState(guideFile,guideLevel,!guideEnabled);
+  if(session.active()){
+   session.volume(guideFile,guideEnabled?guideLevel:0);
+   for(File file:laneFiles)if(EmptyTrack.audio(file))session.volume(file,guideEnabled?Math.round(.58f*level(file)):level(file));
+  }
+ }
  private void restoreFlow(String id){
   int token=++flowRevision;
-  timeline.setFlow(null);
+  timeline.setFlow(null);guideState(null,0,false);
   if(id.isEmpty())return;
   android.content.SharedPreferences saved=flowPrefs();
   String text=saved.getString(id+".lyrics","");
   if(text.isEmpty()||!saved.getBoolean(id+".visible",true))return;
   String bpm=saved.getString(id+".bpm",""),start=saved.getString(id+".start","0");
-  int mode=saved.getInt(id+".style",0);
+  int mode=saved.getInt(id+".style",3),variant=saved.getInt(id+".variant",0);
+  String cues=saved.getString(id+".timings",""),key=saved.getString(id+".guide","");
+  int volume=saved.getInt(id+".volume",86);
   io.execute(()->{
    try{
-    FlowScore score=new FlowScore(text,Double.parseDouble(bpm),Double.parseDouble(start),mode);
+    FlowScore score=new FlowScore(text,Double.parseDouble(bpm),Double.parseDouble(start),mode,variant,null);
+    score.restoreTimings(cues);
+    File wav=FlowGuide.resolve(host,key);
     host.runOnUiThread(()->{
-     if(!host.isDestroyed()&&token==flowRevision&&id.equals(projectId()))timeline.setFlow(score);
+     if(!host.isDestroyed()&&token==flowRevision&&id.equals(projectId())){
+      timeline.setFlow(score);
+      guideState(wav,volume,wav!=null&&!hasAudioTracks());
+     }
     });
-   }catch(IllegalArgumentException ignored){/* A bad draft must never prevent session loading. */}
+   }catch(IllegalArgumentException ignored){}
   });
  }
-
- private EditText flowNumber(String hint,String value){
-  EditText field=new EditText(host);field.setSingleLine(true);
-  field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-  field.setHint(hint);field.setText(value);field.setContentDescription(hint);
-  StudioUi.editor(field);
-  return field;
- }
-
  void showFlow(){
   if(!canRecord()){Toast.makeText(host,"Ouvre un projet et termine les opérations en cours.",Toast.LENGTH_SHORT).show();return;}
   stopPlayback();
+  if(openFlow!=null)openFlow.dismiss();
   File backing=null;
-  for(File x:laneFiles)if(x.getName().equals("instrumental.audio")&&EmptyTrack.audio(x)){backing=x;break;}
-  final File source=backing;
+  for(File f:laneFiles)if(f.getName().equals("instrumental.audio")&&EmptyTrack.audio(f)){backing=f;break;}
   final String id=projectId();
   android.content.SharedPreferences saved=flowPrefs();
-  String draft=saved.getString(id+".lyrics","");
-  LinearLayout panel=StudioUi.column(host);
-  int pad=StudioUi.dp(host,16);panel.setPadding(pad,pad,pad,pad);
-  panel.addView(StudioUi.label(host,"Une phrase par ligne. Laisse une ligne vide pour faire une pause.",14,StudioUi.FG));
-  EditText lyrics=new EditText(host);
-  lyrics.setHint("Colle tes paroles ici…");lyrics.setMinLines(4);lyrics.setMaxLines(8);
-  lyrics.setGravity(android.view.Gravity.TOP|android.view.Gravity.START);
-  lyrics.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-  lyrics.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(FlowScore.LIMIT)});
-  lyrics.setText(draft);StudioUi.gap(panel,10);StudioUi.editor(lyrics);panel.addView(lyrics);
-  StudioUi.section(panel,"TEMPO");
-  LinearLayout tempoRow=StudioUi.row(host);panel.addView(tempoRow);
-  EditText bpm=flowNumber("BPM (40–240)",saved.getString(id+".bpm",""));
-  StudioUi.weighted(tempoRow,bpm);
-  Button detect=StudioUi.button(host,"Estimer",false);
-  if(source!=null)StudioUi.weighted(tempoRow,detect);
-  TextView info=StudioUi.label(host,source==null?"Entre le tempo à la main. Tu peux ajouter l’instru après.":"Vérifie le tempo avant de chanter.",12,StudioUi.MUTED);
-  panel.addView(info);
-  StudioUi.section(panel,"DÉPART DES PAROLES EN SECONDES");
-  String initialStart=source==null?"0":Double.toString(ClipOffset.read(source.getParentFile())/1000.0);
-  EditText start=flowNumber("Départ en secondes",saved.getString(id+".start",initialStart));
-  LinearLayout entry=StudioUi.row(host);panel.addView(entry);StudioUi.weighted(entry,start);
-  Button here=StudioUi.button(host,"Au curseur",false);StudioUi.weighted(entry,here);
-  here.setOnClickListener(v->start.setText(String.format(Locale.ROOT,"%.3f",pendingSeek/1000.0)));
-  Spinner style=new Spinner(host);
-  ArrayAdapter<String> a=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,
-      new String[]{"Naturel · croches","Mélodique · notes longues","Technique · syncopes"});
-  a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-  style.setAdapter(a);style.setMinimumHeight(StudioUi.dp(host,48));panel.addView(style);
-  style.setSelection(Math.max(0,Math.min(2,saved.getInt(id+".style",0))));
-  TextView result=StudioUi.label(host,"",13,StudioUi.MINT);result.setVisibility(View.GONE);panel.addView(result);
-  Button apply=StudioUi.button(host,"Afficher sous l’instru",true);StudioUi.action(panel,apply);
-  Button copy=StudioUi.button(host,"Copier la grille détaillée",false);StudioUi.action(panel,copy);
-  Button hide=StudioUi.button(host,"Masquer les paroles",false);
-  if(!draft.isEmpty()&&saved.getBoolean(id+".visible",true))StudioUi.action(panel,hide);
-  ScrollView scroll=new ScrollView(host);scroll.addView(panel);
-  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host).setTitle("Flow AI · Paroles")
-      .setView(scroll).setNegativeButton("Annuler",null).create();
-
-  final int[] version={0},manualTempo={0};
-  Runnable invalidate=()->{version[0]++;result.setVisibility(View.GONE);copy.setEnabled(true);apply.setEnabled(true);};
-  android.text.TextWatcher changes=new android.text.TextWatcher(){
-   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-   public void onTextChanged(CharSequence s,int start,int before,int count){}
-   public void afterTextChanged(android.text.Editable e){if(e==bpm.getText())manualTempo[0]++;invalidate.run();}
-  };
-  lyrics.addTextChangedListener(changes);bpm.addTextChangedListener(changes);start.addTextChangedListener(changes);
-  style.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-   public void onItemSelected(AdapterView<?> parent,View item,int position,long itemId){invalidate.run();}
-   public void onNothingSelected(AdapterView<?> parent){invalidate.run();}
+  openFlow=new FlowEditor(host,id,backing,pendingSeek,new FlowEditor.Listener(){
+   public void accept(FlowScore score,File voice,int volume){
+    if(!id.equals(projectId())||!canRecord()){FlowGuide.remove(voice);return;}
+    File old=FlowGuide.resolve(host,saved.getString(id+".guide",""));
+    saved.edit().putString(id+".lyrics",score.lyrics).putString(id+".bpm",Double.toString(score.bpm))
+        .putString(id+".start",Double.toString(score.start)).putInt(id+".style",score.style)
+        .putInt(id+".variant",score.variant).putInt(id+".volume",volume)
+        .putString(id+".timings",score.timings())
+        .putString(id+".guide",voice==null?"":voice.getParentFile().getName()).putBoolean(id+".visible",true).apply();
+    flowRevision++;((MainActivity)host).showArrangement();timeline.setFlow(score);
+    guideState(voice,volume,voice!=null);
+    if(old!=null&&!old.equals(voice))FlowGuide.remove(old);
+    if(voice!=null){
+     // Enter a beat before the line for context; keep the click-free intro of the file when possible.
+     pendingSeek=ClipOffset.clamp(score.words[0].startMs-Math.round(60000./score.bpm));
+     timeline.followPosition(pendingSeek/1000f);update();playSession();
+    }else{
+     if(pendingSeek>=FlowRender.end(score))rewindShortcut();
+     timeline.revealFlow();update();
+    }
+   }
+   public void hide(){
+    if(!id.equals(projectId()))return;
+    saved.edit().putBoolean(id+".visible",false).apply();
+    flowRevision++;timeline.setFlow(null);guideState(null,0,false);update();
+   }
   });
-  dialog.setOnDismissListener(d->version[0]++);
-  hide.setOnClickListener(v->{
-   if(!id.equals(projectId()))return;
-   saved.edit().putBoolean(id+".visible",false).apply();
-   flowRevision++;timeline.setFlow(null);dialog.dismiss();
-  });
-  View.OnClickListener generate=v->{
-   final boolean copying=v==copy;
-   final String text=lyrics.getText().toString();
-   if(text.trim().isEmpty()){lyrics.setError("Ajoute tes paroles.");lyrics.requestFocus();return;}
-   double tempo,at;
-   try{
-    tempo=Double.parseDouble(bpm.getText().toString().trim().replace(',','.'));
-    if(!(tempo>=40&&tempo<=240))throw new NumberFormatException();
-   }catch(NumberFormatException ex){bpm.setError("Entre un tempo de 40 à 240 BPM.");bpm.requestFocus();return;}
-   try{
-    String input=start.getText().toString().trim().replace(',','.');
-    at=input.isEmpty()?0:Double.parseDouble(input);
-    if(!(at>=0&&at<=3600))throw new NumberFormatException();
-   }catch(NumberFormatException ex){start.setError("Entre un départ de 0 à 3 600 secondes.");start.requestFocus();return;}
-   final int mode=style.getSelectedItemPosition(),request=++version[0];
-   apply.setEnabled(false);copy.setEnabled(false);
-   result.setVisibility(View.VISIBLE);result.setText("Placement en cours…");
-   io.execute(()->{
-    FlowScore built=null;
-    try{built=new FlowScore(text,tempo,at,mode);}catch(IllegalArgumentException ignored){}
-    final FlowScore score=built;
-    final String sheet=copying&&score!=null?score.timingSheet():null;
-    host.runOnUiThread(()->{
-     if(host.isDestroyed()||!dialog.isShowing()||request!=version[0]||!id.equals(projectId()))return;
-     apply.setEnabled(true);copy.setEnabled(true);
-     if(score==null){result.setText("Vérifie les paroles et le rythme.");return;}
-     if(copying){
-      android.content.ClipboardManager cb=(android.content.ClipboardManager)host.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-      if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("hiji Flow",sheet));
-      result.setText(cb==null?"Copie indisponible.":"Grille copiée.");
-      return;
-     }
-     saved.edit().putString(id+".lyrics",text).putString(id+".bpm",Double.toString(tempo))
-         .putString(id+".start",Double.toString(at)).putInt(id+".style",mode).putBoolean(id+".visible",true).apply();
-     dialog.dismiss();flowRevision++;
-     ((MainActivity)host).showArrangement();
-     timeline.setFlow(score);
-     if(pendingSeek>=score.words[score.words.length-1].endMs)rewindShortcut();
-     timeline.revealFlow();
-     Toast.makeText(host,"Lance la lecture. Touche une phrase pour la reprendre.",Toast.LENGTH_SHORT).show();
-    });
-   });
-  };
-  apply.setOnClickListener(generate);copy.setOnClickListener(generate);
-  detect.setOnClickListener(v->{
-   if(source==null||!id.equals(projectId()))return;
-   final int initial=manualTempo[0];detect.setEnabled(false);info.setText("Analyse du tempo…");
-   io.execute(()->{
-    File tmp=null;double found=0;
-    try{
-     File pcm=source;
-     try{VocalEngineer.format(pcm);}catch(IOException ex){
-      tmp=File.createTempFile("flow_",".wav",host.getCacheDir());AudioDecode.decode(source,tmp);pcm=tmp;
-     }
-     found=flowTempo(pcm);
-    }catch(Exception ignored){}finally{if(tmp!=null)tmp.delete();}
-    final double estimate=found;
-    host.runOnUiThread(()->{
-     if(host.isDestroyed()||!dialog.isShowing()||!id.equals(projectId()))return;
-     detect.setEnabled(true);
-     if(estimate>=40&&estimate<=240){
-      String proposed=String.format(Locale.ROOT,"%.1f",estimate);
-      if(initial==manualTempo[0]&&apply.isEnabled())bpm.setText(proposed);
-      info.setText("Estimation · "+proposed+" BPM. Ajuste si besoin.");
-     }else info.setText("Tempo incertain. Saisis le BPM à la main.");
-    });
-   });
-  });
-  dialog.show();
-  if(source!=null&&bpm.length()==0)detect.performClick();
- }
- private static double flowTempo(File pcm)throws IOException{
-  VocalEngineer.Format f=VocalEngineer.format(pcm);int window=Math.max(1,f.rate/100),n=(int)Math.min(4500,f.frames()/window);
-  if(n<800||f.ch<1||f.ch>8)return 0;
-  double[] onset=new double[n];double prev=0,sum=0;
-  try(InputStream in=VocalEngineer.audio(pcm,f)){for(int i=0;i<n;i++){double energy=0;for(int j=0;j<window;j++){for(int c=0;c<f.ch;c++){double x=VocalEngineer.sample(in,f.bits);energy+=x*x;}}
-   double e=Math.log1p(1000*energy/(window*(double)f.ch));onset[i]=i==0?0:Math.max(0,e-prev);prev=e;sum+=onset[i];}}
-  if(sum<1e-5)return 0;double mean=sum/n;for(int i=0;i<n;i++)onset[i]-=mean;
-  double best=0;int lagBest=0;
-  for(int lag=25;lag<=150;lag++){double xy=0,xx=0,yy=0;for(int i=lag;i<n;i++){double x=onset[i],y=onset[i-lag];xy+=x*y;xx+=x*x;yy+=y*y;}
-   double corr=xy/Math.sqrt(Math.max(1e-12,xx*yy));double tempo=60.0*f.rate/(window*lag);double score=corr*(tempo>=75&&tempo<=160?1:.92);
-   if(score>best){best=score;lagBest=lag;}}
-  return best>=.18&&lagBest>0?60.0*f.rate/(window*lagBest):0;
+  openFlow.show();
  }
  private void releasePlayer(){if(player!=null){player.release();player=null;}play.setText("Écouter");}
- void close(){if(activeTake!=null)finishRecording();session.stop();releasePlayer();io.shutdown();}
+ void close(){if(openFlow!=null)openFlow.dismiss();if(activeTake!=null)finishRecording();session.stop();releasePlayer();io.shutdown();}
 }
