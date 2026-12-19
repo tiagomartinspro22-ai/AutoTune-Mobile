@@ -15,6 +15,14 @@ int main(){
    assert(std::isfinite(y.l)&&std::isfinite(y.r));
   }
  }
+ {
+  hyperpop::Rack r;r.reset(48000);
+  for(int i=0;i<96000;i++){
+   hyperpop::Params p{(i/12000)%2?.7f:0,(i/6000)%2?.5f:0,.3f,0,120};
+   auto y=r.tick({.2f,.2f},p);
+   assert(std::isfinite(y.l)&&std::isfinite(y.r)&&std::abs(y.l)<.96f&&std::abs(y.r)<.96f);
+  }
+ }
  for(int sr:{44100,48000,96000,192000}){
   for(int mode=0;mode<6;mode++){
    hyperpop::Rack r;r.reset(sr);

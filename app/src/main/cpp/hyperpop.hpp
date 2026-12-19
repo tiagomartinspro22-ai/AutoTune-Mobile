@@ -20,11 +20,14 @@ class Rack {
   int i=int(p);float f=p-i;
   return a[i&(N-1)]*(1-f)+a[(i+1)&(N-1)]*f;
  }
- float shift(const std::array<float,N>& buf,float& ph,float ratio,float base,float window){
-  float n=window*rate;
-  ph+=(1-ratio)/n;
+ void advance(float& ph,float ratio,float window){
+  ph+=(1-ratio)/(window*rate);
   if(ph>=1)ph-=1;
   if(ph<0)ph+=1;
+ }
+ float shift(const std::array<float,N>& buf,float& ph,float ratio,float base,float window){
+  float n=window*rate;
+  advance(ph,ratio,window);
   float q=ph<.5f?ph+.5f:ph-.5f;
   float tri=1-std::abs(ph*2-1);
   float g=tri*tri*(3-2*tri);
@@ -57,9 +60,11 @@ public:
   if(beat>=1)beat-=1;
   if(wet.doubles+wet.octave+wet.grit+wet.chop==0){pos=(pos+1)&(N-1);return in;}
   // Two independent detuned layers, plus a filtered upper octave.
-  float left=shift(tape,lphase,.9951f,.006f,.016f);
-  float right=shift(tape,rphase,1.0064f,.010f,.019f);
-  float upper=shift(shine,ophase,2.f,.005f,.033f);
+  float left=0,right=0,upper=0;
+  if(wet.doubles>0){left=shift(tape,lphase,.9951f,.006f,.016f);right=shift(tape,rphase,1.0064f,.010f,.019f);}
+  else{advance(lphase,.9951f,.016f);advance(rphase,1.0064f,.019f);}
+  if(wet.octave>0)upper=shift(shine,ophase,2.f,.005f,.033f);
+  else advance(ophase,2.f,.033f);
   float edge=(air-low)*6.8f;
   float grit=wet.grit*protect*(.175f*edge/(1+std::abs(edge))+.07f*(x-air));
   float oct=wet.octave*.41f*upper*protect;
