@@ -1,7 +1,20 @@
 #include "hyperpop.hpp"
 #include <cassert>
 #include <cstdio>
+#include <limits>
 int main(){
+ {
+  hyperpop::Rack r;r.reset(48000);
+  const float nan=std::numeric_limits<float>::quiet_NaN(), inf=std::numeric_limits<float>::infinity();
+  for(int i=0;i<48000;i++){
+   auto y=r.tick({.2f,.3f},{nan,inf,-inf,nan,nan});
+   assert(y.l==.2f&&y.r==.3f);
+  }
+  for(int i=0;i<48000;i++){
+   auto y=r.tick({.2f,.3f},{.5f,.5f,.5f,.5f,120});
+   assert(std::isfinite(y.l)&&std::isfinite(y.r));
+  }
+ }
  for(int sr:{44100,48000,96000,192000}){
   for(int mode=0;mode<6;mode++){
    hyperpop::Rack r;r.reset(sr);

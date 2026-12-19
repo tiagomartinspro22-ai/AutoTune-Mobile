@@ -44,7 +44,7 @@ public:
  }
  vocalfx::Stereo tick(vocalfx::Stereo in,Params p){
   if(!std::isfinite(in.l)||!std::isfinite(in.r))in={0,0};
-  auto smooth=[&](float& x,float y){x+=sm*(std::clamp(y,0.f,1.f)-x);if(x<.00001f)x=0;};
+  auto smooth=[&](float& x,float y){x+=sm*((std::isfinite(y)?std::clamp(y,0.f,1.f):0.f)-x);if(x<.00001f)x=0;};
   smooth(wet.doubles,p.doubles);smooth(wet.octave,p.octave);smooth(wet.grit,p.grit);smooth(wet.chop,p.chop);
   float x=(in.l+in.r)*.5f;
   low+=fc*(x-low);air+=hc*(x-air);
@@ -53,7 +53,7 @@ public:
   float protect=1/(1+14*sibilant);
   aa+=alias*(x-aa);
   tape[pos]=x;shine[pos]=aa;
-  beat+=std::clamp(p.tempo,50.f,200.f)/(60.f*rate);
+  beat+=(std::isfinite(p.tempo)?std::clamp(p.tempo,50.f,200.f):120.f)/(60.f*rate);
   if(beat>=1)beat-=1;
   if(wet.doubles+wet.octave+wet.grit+wet.chop==0){pos=(pos+1)&(N-1);return in;}
   // Two independent detuned layers, plus a filtered upper octave.
