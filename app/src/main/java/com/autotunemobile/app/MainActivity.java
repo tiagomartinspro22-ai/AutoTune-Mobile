@@ -327,8 +327,11 @@ public class MainActivity extends Activity {
   Button stop=StudioUi.transport(this,12,"Arrêt",false);
   StudioUi.transportSlot(transport,stop);
   stop.setOnClickListener(v->{if(MonitorService.nativeRecording())projectsPanel.recordShortcut();else projectsPanel.stopPlayback();awaitingRecord=false;updateStatus();});
-  Button take=StudioUi.transport(this,7,"Choisir la cible d’enregistrement",false);
-  StudioUi.transportSlot(transport,take);take.setOnClickListener(v->target.performClick());
+  Button repeat=StudioUi.compact(this,"Répéter","Répéter un passage en boucle",30);
+  repeat.setTextColor(StudioUi.ACC);repeat.setSingleLine(true);
+  StudioUi.transportSlot(transport,repeat);
+  repeat.setOnClickListener(v->{if(!awaitingRecord)projectsPanel.showPractice();});
+  repeat.setOnLongClickListener(v->target.performClick());
   StudioUi.line(shell);
   nav=StudioUi.row(this);nav.setBackgroundColor(StudioUi.PANEL);shell.addView(nav);
   tab(9,"Ajouter",0,"Ajouter une piste");
@@ -589,6 +592,6 @@ public class MainActivity extends Activity {
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==1&&waitingMonitorPermission){waitingMonitorPermission=false;if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED&&!homeVisible)start();return;}if(request==1&&virtualRequested&&!awaitingRecord){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)start();else virtualRequested=false;return;}if(request==1&&awaitingRecord){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED){recordDeadline=android.os.SystemClock.elapsedRealtime()+REC_TIMEOUT;start();}else{awaitingRecord=false;Toast.makeText(this,"Permission micro nécessaire",Toast.LENGTH_LONG).show();}}}
  @Override public void onBackPressed(){if(!homeVisible){if(currentPage!=0)showPage(0);else showHome();return;}super.onBackPressed();}
  @Override protected void onResume(){super.onResume();if(!busy())refresh();scheduleUsbRescan();h.removeCallbacks(tick);h.post(tick);}
- @Override protected void onPause(){h.removeCallbacks(tick);super.onPause();}
+ @Override protected void onPause(){if(projectsPanel!=null)projectsPanel.pausePractice();h.removeCallbacks(tick);super.onPause();}
  @Override protected void onDestroy(){if(drawer!=null)drawer.animate().cancel();h.removeCallbacks(tick);h.removeCallbacks(usbRescan);manager.unregisterAudioDeviceCallback(devices);analysis.shutdownNow();if(projectsPanel!=null)projectsPanel.close();super.onDestroy();}
 }

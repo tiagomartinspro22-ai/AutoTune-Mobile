@@ -32,7 +32,17 @@ final class FlowEditor {
  private final int cursor;
  private int style,variant,revision;
  private FlowBeat map;
- private boolean analyzing,locked;
+ private boolean analyzing,locked,published;
+ private final Runnable saveDraft=this::remember;
+ // The last accepted score and its guide remain paired until a render succeeds.
+ private void remember(){
+  if(published)return;
+  String s=lyrics.getText().toString();
+  SharedPreferences.Editor e=prefs.edit();
+  if(s.trim().isEmpty()||s.equals(prefs.getString(id+".lyrics","")))e.remove(id+".draft");
+  else e.putString(id+".draft",s);
+  e.apply();
+ }
  private Future<?> parse;
  private final ArrayList<View> inputs=new ArrayList<>();
  private static final String[] TIPS={
@@ -61,12 +71,34 @@ final class FlowEditor {
   shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   info=StudioUi.label(c,source==null?"Sans instru · écoute la voix seule ou ajoute un morceau.":"Analyse de l’instru…",13,StudioUi.ACC);
   body.addView(info);StudioUi.gap(body,8);
-  String draft=prefs.getString(id+".lyrics","");
+  String accepted=prefs.getString(id+".lyrics","");
+  String draft=prefs.getString(id+".draft",accepted);
   lyrics=new EditText(c);lyrics.setHint("Colle tes paroles ici, une phrase par ligne.");
   lyrics.setMinLines(3);lyrics.setMaxLines(6);lyrics.setGravity(Gravity.START|Gravity.TOP);
   lyrics.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
   lyrics.setFilters(new InputFilter[]{new InputFilter.LengthFilter(FlowScore.LIMIT)});
   lyrics.setText(draft);StudioUi.editor(lyrics);body.addView(lyrics);
+  lyrics.addTextChangedListener(new TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   public void onTextChanged(CharSequence s,int start,int before,int count){}
+   public void afterTextChanged(Editable s){
+    lyrics.removeCallbacks(saveDraft);lyrics.postDelayed(saveDraft,600);
+   }
+  });
+  if(!draft.equals(accepted)){
+   TextView restored=StudioUi.label(c,"Brouillon récupéré sur ce téléphone",12,StudioUi.MINT);
+   body.addView(restored);
+   if(!accepted.isEmpty()){
+    Button revert=StudioUi.button(c,"Revoir les paroles du projet",false);
+    StudioUi.styleNav(revert,false);body.addView(revert);inputs.add(revert);
+    revert.setOnClickListener(v->{
+     String before=lyrics.getText().toString();
+     lyrics.setText(accepted);restored.setText("Paroles du projet");
+     revert.setText("Récupérer le brouillon");
+     revert.setOnClickListener(j->{lyrics.setText(before);restored.setText("Brouillon récupéré");revert.setVisibility(View.GONE);});
+    });
+   }
+  }
   lyrics.setOnTouchListener((v,e)->{
    if(v.canScrollVertically(-1)||v.canScrollVertically(1))v.getParent().requestDisallowInterceptTouchEvent(
      e.getActionMasked()!=MotionEvent.ACTION_UP&&e.getActionMasked()!=MotionEvent.ACTION_CANCEL);
@@ -119,7 +151,7 @@ final class FlowEditor {
   plain=StudioUi.button(c,"Afficher les paroles sans voix",false);StudioUi.action(body,plain);
   copy=StudioUi.button(c,"Copier la grille détaillée",false);StudioUi.action(body,copy);
   hide=StudioUi.button(c,"Masquer les paroles et le guide",false);
-  if(!draft.isEmpty()&&prefs.getBoolean(id+".visible",true))StudioUi.action(body,hide);
+  if(!accepted.isEmpty()&&prefs.getBoolean(id+".visible",true))StudioUi.action(body,hide);
   hide.setOnClickListener(v->{dialog.dismiss();listener.hide();});
   Collections.addAll(inputs,lyrics,bpm,start,here,alternate,firstHit,chorus,volume,plain,copy,hide);
   StudioUi.gap(shell,6);
@@ -131,7 +163,7 @@ final class FlowEditor {
   plain.setOnClickListener(v->generate(0));copy.setOnClickListener(v->generate(2));
   analyse.setOnClickListener(v->analyze(true));exit.setOnClickListener(v->dialog.dismiss());
   dialog.setContentView(shell);
-  dialog.setOnDismissListener(d->{revision++;work.shutdownNow();});
+  dialog.setOnDismissListener(d->{lyrics.removeCallbacks(saveDraft);remember();revision++;work.shutdownNow();});
   dialog.setCanceledOnTouchOutside(false);
  }
  private EditText number(String label,String value){
@@ -251,6 +283,7 @@ final class FlowEditor {
       if(cb!=null)cb.setPrimaryClip(ClipData.newPlainText("Hiji Flow",sheet));
       status(cb==null?"Copie indisponible.":"Grille copiée.",cb==null);return;
      }
+     published=true;lyrics.removeCallbacks(saveDraft);
      dialog.dismiss();listener.accept(score,ready,volumeLevel);
     });
    }catch(Exception|LinkageError|OutOfMemoryError ex){

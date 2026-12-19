@@ -22,6 +22,10 @@ final class FlowLane {
  private float space,baseline;
  private FlowScore.Rows rows;
  private long transition;
+ private int sectionStart=-1,sectionEnd=Integer.MAX_VALUE;
+ void focusSection(int start,int end){
+  sectionStart=start;sectionEnd=end;center=-1;transition=0;
+ }
 
  FlowLane(FlowScore score,float density){
   this.score=score;d=density;sizes=new float[score.words.length];
@@ -46,6 +50,7 @@ final class FlowLane {
   if(w<=40*d)return;
   if(w!=width)layout(w);
   int focus=score.focus(ms);
+  if(sectionStart>=0)focus=Math.min(focus,Math.max(0,score.previousOrCurrent(sectionEnd-1)));
   FlowScore.Word current=score.words[focus];
   int target=rows.rowOf[focus];
   long now=SystemClock.uptimeMillis();
@@ -81,10 +86,13 @@ final class FlowLane {
    tag.setColor(StudioUi.MINT);
   }else if(ms<current.startMs&&current.startMs-ms>=150){
    tag.setColor(StudioUi.MINT);status="Respire";
-  }else status=(target+1)+" / "+rows.count;
+  }else if(sectionStart>=0)status=PracticePlan.stamp(ms);
+  else status=(target+1)+" / "+rows.count;
   c.drawText(status,w-14*d-tag.measureText(status),20*d,tag);
   c.clipRect(0,30*d,w,HEIGHT*d);
   for(int r=Math.max(0,target-2);r<=Math.min(rows.count-1,target+1);r++){
+   if(sectionStart>=0&&(score.words[rows.first[r]].startMs>=sectionEnd||
+      score.words[rows.first[r+1]-1].endMs<=sectionStart))continue;
    float rel=r-target+shift;
    float strength=1-Math.min(1,Math.abs(rel));
    float scale=Math.min(.81f+.19f*strength,(w-32*d)/Math.max(1,rows.widths[r]));

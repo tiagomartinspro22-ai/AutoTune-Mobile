@@ -62,9 +62,10 @@ ls -lh "$linuxlib" "$tmp/ph"
 g++ -std=c++17 -O2 -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" "$main/cpp/flow_jni.cpp" -ldl -o "$tmp/ph/libcover_jni.so"
 export LD_LIBRARY_PATH="$tmp/ph:$linuxlib:${LD_LIBRARY_PATH:-}"
 app="$main/java/com/autotunemobile/app"
-javac -encoding UTF-8 -d "$tmp/classes" "$main/java/com/github/csukuangfj/piper/phonemize/PiperPhonemize.java" "$app"/{FlowVoice,FlowScore,FlowBeat,FlowArrange,FlowRender,VocalEngineer,WavImport}.java tests/{FlowVoiceTest,FlowScoreTest,FlowArrangeTest}.java
+javac -encoding UTF-8 -d "$tmp/classes" "$main/java/com/github/csukuangfj/piper/phonemize/PiperPhonemize.java" "$app"/{FlowVoice,FlowScore,FlowBeat,FlowArrange,FlowRender,VocalEngineer,WavImport,PracticePlan,ClipOffset}.java tests/{FlowVoiceTest,FlowScoreTest,FlowArrangeTest,PracticePlanTest}.java
 java -cp "$tmp/classes" com.autotunemobile.app.FlowScoreTest
 java -cp "$tmp/classes" com.autotunemobile.app.FlowArrangeTest
+java -cp "$tmp/classes" com.autotunemobile.app.PracticePlanTest
 java -cp "$tmp/classes" com.autotunemobile.app.FlowVoiceTest "$tmp" "$asset/voice.zip" "$asset/example.wav"
 g++ -std=c++17 -O3 -Wall -Wextra -I"$main/cpp" tests/hyperpop_test.cpp -o "$tmp/hyperpop_test"
 "$tmp/hyperpop_test"

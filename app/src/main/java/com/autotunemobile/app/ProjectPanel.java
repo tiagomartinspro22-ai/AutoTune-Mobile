@@ -363,8 +363,8 @@ final class ProjectPanel extends LinearLayout {
   if(PunchEdit.canPunch(armedTrack)&&laneFiles.contains(armedTrack)&&!confirmPunch){new android.app.AlertDialog.Builder(host).setTitle("Réenregistrer la voix sélectionnée ?").setMessage("La reprise remplace la partie chantée à partir du curseur. L’ancienne voix reste récupérable. Choisis Nouvelle prise pour conserver les deux pistes.").setNegativeButton("Annuler",null).setNeutralButton("Nouvelle prise",(d,w)->{armedTrack=null;updateArmed();prepareRecording();}).setPositiveButton("Remplacer",(d,w)->{confirmPunch=true;prepareRecording();}).show();return;}confirmPunch=false;
   releasePlayer();session.stop();sessionPlaying=false;preparingRecord=true;recordOffset=pendingSeek;emptyTarget=EmptyTrack.is(armedTrack)&&laneFiles.contains(armedTrack)?armedTrack:null;punchTarget=PunchEdit.canPunch(armedTrack)&&laneFiles.contains(armedTrack)?armedTrack:null;punchLevel=punchTarget==null?100:level(punchTarget);message.setText("Préparation des pistes…");
   if(CoverPair.exists(selectedProject()))setCoverGuide(true);List<File> backing=playbackFiles();if(punchTarget!=null)backing.remove(punchTarget);session.prepare(backing,levels,recordOffset,new SessionPlayback.Events(){
-   public void ready(){preparingRecord=false;if(!MonitorService.running||MonitorService.virtualMode){session.stop();message.setText("Monitoring indisponible");return;}File project=selectedProject();if(project==null){session.stop();return;}File take;try{take=SafeCapture.create(project,recordOffset);}catch(IOException ex){session.stop();message.setText(ex.getMessage());return;}if(!MonitorService.nativeRecordStart(take.getAbsolutePath())){session.stop();message.setText("Impossible de démarrer la prise");return;}activeTake=take;wasRecording=true;recStarted=android.os.SystemClock.elapsedRealtime();timeline.beginLive(punchTarget==null?"Nouvelle voix":"Reprise",recordOffset/1000f,emptyTarget!=null?laneFiles.indexOf(emptyTarget):punchTarget==null?-1:laneFiles.indexOf(punchTarget));if(!session.start()){finishRecording();}else message.setText("● REC · lecture des pistes + voix brute/traitée");update();}
-   public void error(String msg){preparingRecord=false;if(activeTake!=null||MonitorService.nativeRecording())finishRecording();message.setText("Lecture / REC : "+msg);update();}
+   public void ready(){recordWhenReady(()->{preparingRecord=false;if(!MonitorService.running||MonitorService.virtualMode){session.stop();message.setText("Monitoring indisponible");return;}File project=selectedProject();if(project==null){session.stop();return;}File take;try{take=SafeCapture.create(project,recordOffset);}catch(IOException ex){session.stop();message.setText(ex.getMessage());return;}if(!MonitorService.nativeRecordStart(take.getAbsolutePath())){session.stop();message.setText("Impossible de démarrer la prise");return;}activeTake=take;wasRecording=true;recStarted=android.os.SystemClock.elapsedRealtime();timeline.beginLive(punchTarget==null?"Nouvelle voix":"Reprise",recordOffset/1000f,emptyTarget!=null?laneFiles.indexOf(emptyTarget):punchTarget==null?-1:laneFiles.indexOf(punchTarget));if(!session.start()){finishRecording();}else message.setText("● REC · lecture des pistes + voix brute/traitée");update();});}
+   public void error(String msg){clearCountdown();preparingRecord=false;if(activeTake!=null||MonitorService.nativeRecording())finishRecording();message.setText("Lecture / REC : "+msg);update();}
    public void ended(){/* Continue recording if the accompaniment ends. */}
   });update();
  }
@@ -433,7 +433,7 @@ final class ProjectPanel extends LinearLayout {
  java.util.List<String> projectIds(){ArrayList<String> ids=new ArrayList<>();File[] fs=root.listFiles(File::isDirectory);if(fs!=null){Arrays.sort(fs,Comparator.comparingLong(File::lastModified).reversed());for(File f:fs)ids.add(f.getName());}return ids;}
  boolean createProject(String name){String n=name.trim().replaceAll("[^\\p{L}\\p{N} _-]","_");if(n.isEmpty())n="Sans titre";if(n.length()>80)n=n.substring(0,80);File p=new File(root,n+"_"+System.currentTimeMillis());if(!p.mkdir())return false;resetTransport();refresh(p);return true;}
  boolean openProject(String id){if(!projectIds().contains(id))return false;resetTransport();refresh(new File(root,id));return true;}
- void stopPlayback(){if(sessionPlaying&&session.active())pendingSeek=ClipOffset.clamp(session.position());session.stop();sessionPlaying=false;preparingRecord=false;releasePlayer();timeline.setPosition(pendingSeek/1000f);}
+ void stopPlayback(){clearCountdown();if(sessionPlaying&&session.active())pendingSeek=ClipOffset.clamp(session.position());session.stop();sessionPlaying=false;preparingRecord=false;releasePlayer();timeline.setPosition(pendingSeek/1000f);}
  void resetTransport(){resetScroll();armedTrack=null;updateArmed();stopPlayback();pendingSeek=0;timeline.followPosition(0);}
  void recordShortcut(){if(preparingRecord){stopPlayback();return;}if(MonitorService.nativeRecording()){stop.performClick();return;}if(selectedProject()==null){name.requestFocus();message.setText("Crée d’abord un projet pour enregistrer.");return;}if(record.isEnabled())record.performClick();}
  private void finishRecording(){
@@ -458,7 +458,7 @@ final class ProjectPanel extends LinearLayout {
   editButton.setAlpha(editButton.isEnabled()?1f:.38f);
   if(target!=null)target.setEnabled(idle);
   guideButton.setEnabled(idle);
-  coverOriginal.setEnabled(idle);coverBacking.setEnabled(idle);masterButton.setEnabled(idle&&hasAudioTracks());cleanVoice.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));autoVocal.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));importWav.setEnabled(idle&&selectedProject()!=null);record.setEnabled(MonitorService.running&&idle&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(!rec);newProject.setEnabled(!rec);play.setEnabled(!rec&&!preparingRecord&&(hasAudioTracks()||guideFile!=null));export.setEnabled(!rec&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));if(rec&&player!=null)releasePlayer();}
+  coverOriginal.setEnabled(idle);coverBacking.setEnabled(idle);masterButton.setEnabled(idle&&hasAudioTracks());cleanVoice.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));autoVocal.setEnabled(idle&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));importWav.setEnabled(idle&&selectedProject()!=null);record.setEnabled(MonitorService.running&&idle&&selectedProject()!=null);stop.setEnabled(rec);projects.setEnabled(idle);newProject.setEnabled(idle);play.setEnabled(!rec&&!preparingRecord&&(hasAudioTracks()||guideFile!=null));export.setEnabled(!rec&&EmptyTrack.audio(selectedTake())&&!CoverPair.track(selectedTake())&&!selectedTake().getName().equals("instrumental.audio"));if(rec&&player!=null)releasePlayer();}
  private void requestMaster(){
   if(!canRecord())return;stopPlayback();pendingMaster=new ArrayList<>();for(File file:laneFiles)if(EmptyTrack.audio(file)&&CoverPair.exportable(file))pendingMaster.add(new MasterExport.Track(file,ClipOffset.read(file.getParentFile()),level(file)));if(pendingMaster.isEmpty()){pendingMaster=null;return;}
   Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,projectId().replaceFirst("_[0-9]+$","")+"_mix.wav");host.startActivityForResult(i,MASTER);
@@ -502,6 +502,93 @@ final class ProjectPanel extends LinearLayout {
   }).show();
  }
 
+ private FlowScore currentScore;
+ private PracticeDialog practice;
+ private final BeatCountdown recCount=new BeatCountdown();
+ private android.app.Dialog recPopup;
+ private double practiceTempo(){
+  if(currentScore!=null)return currentScore.bpm;
+  android.content.SharedPreferences pref=flowPrefs();
+  String id=projectId();
+  String fallback=pref.getString(id+".bpm",Integer.toString(MonitorService.bpm));
+  try{return PracticePlan.tempo(Double.parseDouble(pref.getString(id+".practice.tempo",fallback)));}
+  catch(NumberFormatException e){return 120;}
+ }
+ void showPractice(){
+  if(!canRecord()){
+   Toast.makeText(host,"Ouvre un projet et termine la prise en cours.",Toast.LENGTH_SHORT).show();return;
+  }
+  stopPlayback();
+  if(practice!=null)practice.dismiss();
+  String id=projectId();
+  // Prefer the instrumental alone, including the separated backing on cover projects.
+  Map<File,Integer> tracks=new LinkedHashMap<>();
+  boolean backing=false;
+  for(File f:laneFiles)if(f.getName().equals("instrumental.audio")&&EmptyTrack.audio(f)){
+   tracks.put(f,level(f));backing=true;
+  }
+  if(!backing)for(File f:playbackFiles())if(level(f)>0)tracks.put(f,level(f));
+  int end=0;
+  for(File file:tracks.keySet()){
+   TakeTimeline.Clip clip=waveCache.get(file);
+   if(clip!=null&&clip.seconds>0)end=Math.max(end,ClipOffset.clamp(Math.round((clip.offset+clip.seconds)*1000.)));
+  }
+  File voice=guideFile!=null&&guideFile.isFile()&&guideLevel>0?guideFile:null;
+  PracticePlan plan=new PracticePlan(currentScore,pendingSeek,end,practiceTempo());
+  practice=new PracticeDialog(host,flowPrefs(),id,plan,tracks,voice,guideLevel,new PracticeDialog.Listener(){
+   public void cue(int at){
+    if(!canRecord()||!id.equals(projectId()))return;
+    if(guideFile!=null)guideState(guideFile,guideLevel,false);
+    pendingSeek=at;((MainActivity)host).showArrangement();timeline.followPosition(at/1000f);
+    timeline.revealFlow();update();
+    Toast.makeText(host,"Curseur placé à "+PracticePlan.stamp(at)+" · REC quand tu es prêt.",Toast.LENGTH_SHORT).show();
+   }
+   public void flow(){if(id.equals(projectId()))showFlow();}
+  });
+  practice.show();
+ }
+ void pausePractice(){
+  if(practice!=null)practice.pause();
+  if(preparingRecord&&flowPrefs().getBoolean(projectId()+".practice.rec",false))stopPlayback();
+ }
+ private void clearCountdown(){
+  recCount.cancel();
+  if(recPopup!=null){android.app.Dialog old=recPopup;recPopup=null;old.dismiss();}
+ }
+ private void recordWhenReady(Runnable begin){
+  if(!preparingRecord)return;
+  String id=projectId();
+  if(!flowPrefs().getBoolean(id+".practice.rec",false)){begin.run();return;}
+  double tempo=practiceTempo();
+  clearCountdown();
+  android.app.Dialog window=new android.app.Dialog(host);
+  recPopup=window;
+  window.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+  window.setCanceledOnTouchOutside(false);
+  LinearLayout box=StudioUi.panel(host);int p=StudioUi.dp(host,24);box.setPadding(p,p,p,p);
+  box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+  box.addView(StudioUi.caption(host,"AVANT REC   ·   "+Math.round(tempo)+" BPM"));
+  TextView digit=StudioUi.heading(host,"4",68);digit.setTextColor(StudioUi.GOLD);
+  digit.setGravity(android.view.Gravity.CENTER);box.addView(digit);
+  TextView position=StudioUi.label(host,"Départ à "+PracticePlan.stamp(recordOffset),15,StudioUi.FG);
+  box.addView(position);StudioUi.gap(box,16);
+  Button abort=StudioUi.button(host,"Annuler la prise",false);StudioUi.action(box,abort);
+  abort.setOnClickListener(v->window.cancel());
+  window.setOnCancelListener(d->{if(recPopup==window){stopPlayback();update();}});
+  window.setContentView(box);
+  if(window.getWindow()!=null)window.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+  window.show();
+  if(window.getWindow()!=null)window.getWindow().setLayout(Math.min(StudioUi.dp(host,340),host.getResources().getDisplayMetrics().widthPixels-p),-2);
+  recCount.start(tempo,1f,n->digit.setText(Integer.toString(n)),()->{
+   if(recPopup!=window||!window.isShowing()){stopPlayback();return;}
+   clearCountdown();
+   if(!preparingRecord||host.isFinishing()||host.isDestroyed()||!id.equals(projectId())||
+       !MonitorService.running||MonitorService.virtualMode||MonitorService.nativeRecording()){
+    stopPlayback();return;
+   }
+   begin.run();
+  });
+ }
  private int flowRevision;
  private File guideFile;
  private boolean guideEnabled;
@@ -532,7 +619,7 @@ final class ProjectPanel extends LinearLayout {
  }
  private void restoreFlow(String id){
   int token=++flowRevision;
-  timeline.setFlow(null);guideState(null,0,false);
+  currentScore=null;timeline.setFlow(null);guideState(null,0,false);
   if(id.isEmpty())return;
   android.content.SharedPreferences saved=flowPrefs();
   String text=saved.getString(id+".lyrics","");
@@ -548,7 +635,7 @@ final class ProjectPanel extends LinearLayout {
     File wav=FlowGuide.resolve(host,key);
     host.runOnUiThread(()->{
      if(!host.isDestroyed()&&token==flowRevision&&id.equals(projectId())){
-      timeline.setFlow(score);
+      currentScore=score;timeline.setFlow(score);
       guideState(wav,volume,wav!=null&&!hasAudioTracks());
      }
     });
@@ -567,12 +654,12 @@ final class ProjectPanel extends LinearLayout {
    public void accept(FlowScore score,File voice,int volume){
     if(!id.equals(projectId())||!canRecord()){FlowGuide.remove(voice);return;}
     File old=FlowGuide.resolve(host,saved.getString(id+".guide",""));
-    saved.edit().putString(id+".lyrics",score.lyrics).putString(id+".bpm",Double.toString(score.bpm))
+    saved.edit().remove(id+".draft").putString(id+".lyrics",score.lyrics).putString(id+".bpm",Double.toString(score.bpm))
         .putString(id+".start",Double.toString(score.start)).putInt(id+".style",score.style)
         .putInt(id+".variant",score.variant).putInt(id+".volume",volume)
         .putString(id+".timings",score.timings())
         .putString(id+".guide",voice==null?"":voice.getParentFile().getName()).putBoolean(id+".visible",true).apply();
-    flowRevision++;((MainActivity)host).showArrangement();timeline.setFlow(score);
+    flowRevision++;((MainActivity)host).showArrangement();currentScore=score;timeline.setFlow(score);
     guideState(voice,volume,voice!=null);
     if(old!=null&&!old.equals(voice))FlowGuide.remove(old);
     if(voice!=null){
@@ -587,11 +674,11 @@ final class ProjectPanel extends LinearLayout {
    public void hide(){
     if(!id.equals(projectId()))return;
     saved.edit().putBoolean(id+".visible",false).apply();
-    flowRevision++;timeline.setFlow(null);guideState(null,0,false);update();
+    flowRevision++;currentScore=null;timeline.setFlow(null);guideState(null,0,false);update();
    }
   });
   openFlow.show();
  }
  private void releasePlayer(){if(player!=null){player.release();player=null;}play.setText("Écouter");}
- void close(){if(openFlow!=null)openFlow.dismiss();if(activeTake!=null)finishRecording();session.stop();releasePlayer();io.shutdown();}
+ void close(){clearCountdown();if(practice!=null)practice.dismiss();if(openFlow!=null)openFlow.dismiss();if(activeTake!=null)finishRecording();session.stop();releasePlayer();io.shutdown();}
 }

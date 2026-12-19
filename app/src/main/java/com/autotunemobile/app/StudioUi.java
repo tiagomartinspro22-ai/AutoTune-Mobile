@@ -83,6 +83,9 @@ final class StudioUi {
   private void path(android.graphics.Canvas c,float... xy){android.graphics.Path a=new android.graphics.Path();a.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)a.lineTo(xy[i],xy[i+1]);c.drawPath(a,p);}
   @Override public void draw(android.graphics.Canvas c){android.graphics.Rect b=getBounds();c.save();c.translate(b.left,b.top);c.scale(b.width()/24f,b.height()/24f);p.setColor(kind>=10?FG:ACC);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
    switch(kind){
+    case 30:
+     path(c,3,11,3,9,7,5,20,5,17,2);line(c,20,5,17,8);
+     path(c,21,11,21,15,17,19,4,19,7,22);line(c,4,19,7,16);break;
     case 0:line(c,12,5,12,19);line(c,5,12,19,12);break;
     case 1:for(int i=0;i<5;i++){int h=i%2==0?4:8;line(c,4+i*4,12-h,4+i*4,12+h);}break;
     case 2:path(c,9,16,9,5,20,3,20,14);line(c,9,9,20,7);c.drawOval(3,14,9,20,p);c.drawOval(14,12,20,18,p);break;

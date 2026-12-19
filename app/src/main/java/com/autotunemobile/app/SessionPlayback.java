@@ -15,6 +15,7 @@ final class SessionPlayback {
  private Events events;
  private int generation=0,position=0;
  private long started;
+ private float rate=1f;
  private boolean running=false,loading=false;
  SessionPlayback(Context c){context=c;}
  boolean active(){return running||loading;}
@@ -37,15 +38,39 @@ final class SessionPlayback {
     p.setOnCompletionListener(mp->{if(token!=generation)return;finished.add(mp);if(finished.size()==players.size()){running=false;Events old=events;stop();if(old!=null)old.ended();}});
    }
    for(MediaPlayer p:players.values())p.prepareAsync();
-   new Handler(Looper.getMainLooper()).postDelayed(()->{if(token==generation&&loading)fail("Préparation audio trop longue");},15000);
+   handler.postDelayed(()->{if(token==generation&&loading)fail("Préparation audio trop longue");},15000);
   }catch(Exception ex){fail(ex.getMessage());}
  }
  private void markReady(MediaPlayer p,int token){if(token!=generation||!loading)return;prepared.add(p);if(prepared.size()==players.size()){loading=false;events.ready();}}
- boolean start(){
+ boolean start(){return start(1f);}
+ // Non-unit rates are used by the isolated rehearsal player only.
+ boolean start(float speed){
   if(players.isEmpty())return true;
-  try{running=true;started=SystemClock.elapsedRealtime();int token=generation;for(Map.Entry<File,MediaPlayer> entry:players.entrySet()){MediaPlayer p=entry.getValue();int offset=offsets.getOrDefault(entry.getKey(),0);if(ClipOffset.expired(position,offset,p.getDuration())){finished.add(p);continue;}int delay=ClipOffset.delay(position,offset);if(delay==0)p.start();else handler.postDelayed(()->{if(token==generation&&running){try{p.start();}catch(Exception ex){fail(ex.getMessage());}}},delay);}if(finished.size()==players.size()){Events old=events;stop();if(old!=null)old.ended();}return true;}catch(Exception ex){fail(ex.getMessage());return false;}
+  try{
+   rate=speed;running=true;started=SystemClock.elapsedRealtime();int token=generation;
+   for(Map.Entry<File,MediaPlayer> entry:players.entrySet()){
+    MediaPlayer p=entry.getValue();
+    int offset=offsets.getOrDefault(entry.getKey(),0);
+    if(ClipOffset.expired(position,offset,p.getDuration())){finished.add(p);continue;}
+    int delay=PracticePlan.elapsed(ClipOffset.delay(position,offset),speed);
+    if(delay==0)startOne(p,speed);
+    else handler.postDelayed(()->{
+     if(token==generation&&running){
+      try{startOne(p,speed);}catch(Exception ex){fail(ex.getMessage());}
+     }
+    },delay);
+   }
+   if(finished.size()==players.size()){Events old=events;stop();if(old!=null)old.ended();}
+   return true;
+  }catch(Exception ex){fail(ex.getMessage());return false;}
  }
- int position(){return running?position+(int)(SystemClock.elapsedRealtime()-started):position;}
+ private static void startOne(MediaPlayer player,float speed){
+  if(speed==1f){player.start();return;}
+  // On Android setting a nonzero speed after preparation starts the track.
+  player.setPlaybackParams(new PlaybackParams().allowDefaults().setPitch(1f).setSpeed(speed));
+  if(!player.isPlaying())player.start();
+ }
+ int position(){return running?ClipOffset.clamp(position+Math.round((SystemClock.elapsedRealtime()-started)*(double)rate)):position;}
  void volume(File file,int percent){MediaPlayer p=players.get(file);if(p!=null)try{float v=percent/100f;p.setVolume(v,v);}catch(IllegalStateException ignored){}}
  private void fail(String msg){Events e=events;stop();if(e!=null)e.error(msg==null?"Erreur de lecture":msg);}
  void stop(){generation++;handler.removeCallbacksAndMessages(null);loading=running=false;for(MediaPlayer p:players.values())try{p.release();}catch(Exception ignored){}players.clear();offsets.clear();prepared.clear();finished.clear();events=null;}
