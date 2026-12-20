@@ -7,10 +7,19 @@ import android.os.*;
 
 public class MonitorService extends Service {
  static {System.loadLibrary("vocal");}
- static native String nativeStart(int input,int output,int channel,int bursts,boolean mix,int latency,int range,boolean multi,int pair);
- static native boolean nativeArmMulti();
+ static native String nativeStart(int input,int output,int channel,int bursts,boolean mix,int latency,int range,boolean multi,int pair,int requestedRate);
+ static native boolean nativeDesk(int mic,int pair,int mode);
+ static native int nativeDeskState();
+ static native void nativeMonitor(int level);
+ static native int[] nativeInputs();
+ static native int nativeBusOpen();
+ static native int nativeBusFrames(int id);
+ static native boolean nativeBusPush(int id,float[] samples,int frames);
+ static native boolean nativeBusStart(int id);
+ static native void nativeBusStop(int id);
+ static int usbRate=48000,returnLevel=65;
  static native void nativeMuteMulti();
- static native boolean nativeMultiArmed();
+
  static boolean multiMode=false;
  static int outputPair=0;
  static native void nativeStop();
@@ -76,12 +85,14 @@ public class MonitorService extends Service {
    channel=intent.getIntExtra("channel",0);bursts=intent.getIntExtra("bursts",2);mix=intent.getBooleanExtra("mix",true);
    if(inputId<0||outputId<0){finish("Route USB invalide");return START_NOT_STICKY;}
    multiMode=intent.getBooleanExtra("multi",false)&&!virtualMode;outputPair=intent.getIntExtra("pair",0);
+   usbRate=intent.getIntExtra("usbRate",48000);
+   nativeMonitor(returnLevel);
    applySettings();
-   String r=nativeStart(inputId,outputId,channel,bursts,mix,latency,range,multiMode,outputPair);
+   String r=nativeStart(inputId,outputId,channel,bursts,mix,latency,range,multiMode,outputPair,usbRate);
    starting=false;
    if(!"OK".equals(r)){finish(r);return START_NOT_STICKY;}
    running=true;applySettings();
-   status=multiMode?"USB 8 canaux · retour vocal coupé, à armer":"Monitoring actif — casque uniquement";
+   status=multiMode?"USB 8 canaux · retour coupé":"Monitoring actif — casque uniquement";
    if(virtualMode){try{bridge=new VirtualMicBridge(()->h.post(()->{if(virtualMode)finish("Micro virtuel déconnecté");}));bridge.start();virtualStatus="En attente ADB";}catch(java.io.IOException ex){finish("Pont virtuel indisponible : "+ex.getMessage());return START_NOT_STICKY;}}
    h.post(watchdog);
   }catch(RuntimeException ex){finish("Impossible de demarrer : "+ex.getMessage());}

@@ -16,16 +16,29 @@ final class SessionPlayback {
  private int generation=0,position=0;
  private long started;
  private float rate=1f;
+ private UsbPlayback cue;
  private boolean running=false,loading=false;
  SessionPlayback(Context c){context=c;}
  boolean active(){return running||loading;}
  boolean loading(){return loading;}
  void prepare(List<File> files,Map<File,Integer> levels,int at,Events e){
+  prepareAt(files,levels,at,1f,e);
+ }
+ void prepareAt(List<File> files,Map<File,Integer> levels,int at,float speed,Events e){
   stop();events=e;position=Math.max(0,at);int token=generation;
   if(files.isEmpty()){e.ready();return;}
   if(files.size()>16){e.error("Limite de 16 pistes simultanées pour cette version");return;}
   loading=true;
   try{
+   if(MonitorService.running&&MonitorService.multiMode){
+    cue=new UsbPlayback(context);
+    cue.prepare(files,levels,position,speed,new Events(){
+     public void ready(){if(token==generation){loading=false;e.ready();}}
+     public void ended(){if(token==generation){stop();e.ended();}}
+     public void error(String msg){if(token==generation)fail(msg);}
+    });
+    return;
+   }
    AudioDeviceInfo preferred=null;AudioManager am=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
    if(MonitorService.running)for(AudioDeviceInfo d:am.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(d.getId()==MonitorService.outputId){preferred=d;break;}
    for(File file:files){
@@ -45,6 +58,10 @@ final class SessionPlayback {
  boolean start(){return start(1f);}
  // Non-unit rates are used by the isolated rehearsal player only.
  boolean start(float speed){
+  if(cue!=null){
+   if(!cue.start()){fail("Lecture USB indisponible");return false;}
+   rate=speed;running=true;started=SystemClock.elapsedRealtime();return true;
+  }
   if(players.isEmpty())return true;
   try{
    rate=speed;running=true;started=SystemClock.elapsedRealtime();int token=generation;
@@ -71,7 +88,7 @@ final class SessionPlayback {
   if(!player.isPlaying())player.start();
  }
  int position(){return running?ClipOffset.clamp(position+Math.round((SystemClock.elapsedRealtime()-started)*(double)rate)):position;}
- void volume(File file,int percent){MediaPlayer p=players.get(file);if(p!=null)try{float v=percent/100f;p.setVolume(v,v);}catch(IllegalStateException ignored){}}
+ void volume(File file,int percent){if(cue!=null){cue.volume(file,percent);return;}MediaPlayer p=players.get(file);if(p!=null)try{float v=percent/100f;p.setVolume(v,v);}catch(IllegalStateException ignored){}}
  private void fail(String msg){Events e=events;stop();if(e!=null)e.error(msg==null?"Erreur de lecture":msg);}
- void stop(){generation++;handler.removeCallbacksAndMessages(null);loading=running=false;for(MediaPlayer p:players.values())try{p.release();}catch(Exception ignored){}players.clear();offsets.clear();prepared.clear();finished.clear();events=null;}
+ void stop(){generation++;if(cue!=null){cue.stop();cue=null;}handler.removeCallbacksAndMessages(null);loading=running=false;for(MediaPlayer p:players.values())try{p.release();}catch(Exception ignored){}players.clear();offsets.clear();prepared.clear();finished.clear();events=null;}
 }

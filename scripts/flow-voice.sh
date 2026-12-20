@@ -69,3 +69,10 @@ java -cp "$tmp/classes" com.autotunemobile.app.PracticePlanTest
 java -cp "$tmp/classes" com.autotunemobile.app.FlowVoiceTest "$tmp" "$asset/voice.zip" "$asset/example.wav"
 g++ -std=c++17 -O3 -Wall -Wextra -I"$main/cpp" tests/hyperpop_test.cpp -o "$tmp/hyperpop_test"
 "$tmp/hyperpop_test"
+
+# Independent checks for on-device USB monitoring and multichannel cue playback.
+javac -encoding UTF-8 -cp "$tmp/classes" -d "$tmp/classes" "$app"/{UsbProfile,UsbMix}.java tests/{UsbProfileTest,UsbMixTest}.java
+java -cp "$tmp/classes" com.autotunemobile.app.UsbProfileTest
+java -cp "$tmp/classes" com.autotunemobile.app.UsbMixTest
+g++ -std=c++17 -O3 -Wall -Wextra -I"$main/cpp" tests/usb_bus_test.cpp -o "$tmp/usb_bus_test"
+"$tmp/usb_bus_test"

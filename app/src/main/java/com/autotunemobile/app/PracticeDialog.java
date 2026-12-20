@@ -243,7 +243,7 @@ final class PracticeDialog {
    for(File f:files)mix.put(f,Math.round(mix.get(f)*.58f));
    files.add(guide);mix.put(guide,guideLevel);
   }
-  player.prepare(files,mix,slice.start,new SessionPlayback.Events(){
+  player.prepareAt(files,mix,slice.start,RATES[speed],new SessionPlayback.Events(){
    public void ready(){
     if(!valid(ticket))return;
     status.setText(title);

@@ -17,8 +17,9 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
  private AudioManager manager;
- private Spinner input,output,channel,buffer,key,scale,qualityMode,latencyMode,voiceRange,usbPair;
- private Switch usbMulti;private Button usbArm,usbMute;
+ private Spinner input,output,buffer,key,scale,qualityMode,latencyMode,voiceRange;
+ private UsbDesk desk;
+ private Button quickMute;
  private SeekBar formant,transition,tracking;
  private SeekBar doubles,octave,grit,chop;
  private void setPop(int n){
@@ -94,14 +95,31 @@ public class MainActivity extends Activity {
  private boolean usb(AudioDeviceInfo d){int t=d.getType();return t==AudioDeviceInfo.TYPE_USB_DEVICE||t==AudioDeviceInfo.TYPE_USB_HEADSET||t==AudioDeviceInfo.TYPE_USB_ACCESSORY;}
  private Spinner spinner(LinearLayout l,String label,String... values){TextView t=StudioUi.label(this,label,12,StudioUi.MUTED);l.addView(t);Spinner s=new Spinner(this);s.setMinimumHeight(StudioUi.dp(this,48));l.addView(s);adapter(s,values);return s;}
  private void adapter(Spinner s,String[] a){ArrayAdapter<String> x=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,a);x.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(x);}
- private void fill(Spinner s,ArrayList<AudioDeviceInfo> list,int flags,int id){list.clear();ArrayList<String> names=new ArrayList<>();int select=0;for(AudioDeviceInfo d:manager.getDevices(flags))if(usb(d)){if(d.getId()==id)select=list.size();list.add(d);names.add(d.getProductName()+" #"+d.getId());}if(names.isEmpty())names.add("Aucun appareil USB");adapter(s,names.toArray(new String[0]));s.setSelection(select);}
+ private void fill(Spinner s,ArrayList<AudioDeviceInfo> list,int flags,int id){list.clear();ArrayList<String> names=new ArrayList<>();int select=0;for(AudioDeviceInfo d:manager.getDevices(flags))if(usb(d)){if(d.getId()==id||id<0&&UsbProfile.id22(d.getProductName()))select=list.size();list.add(d);names.add(d.getProductName()+" #"+d.getId());}if(names.isEmpty())names.add("Aucun appareil USB");adapter(s,names.toArray(new String[0]));s.setSelection(select);}
  private int selectedUsb(Spinner spinner,ArrayList<AudioDeviceInfo> list,int fallback){int i=spinner.getSelectedItemPosition();return i>=0&&i<list.size()?list.get(i).getId():fallback;}
- private void refresh(){int inId=selectedUsb(input,ins,MonitorService.inputId),outId=selectedUsb(output,outs,MonitorService.outputId);fill(input,ins,AudioManager.GET_DEVICES_INPUTS,inId);fill(output,outs,AudioManager.GET_DEVICES_OUTPUTS,outId);}
+ private void refresh(){int inId=selectedUsb(input,ins,MonitorService.inputId),outId=selectedUsb(output,outs,MonitorService.outputId);fill(input,ins,AudioManager.GET_DEVICES_INPUTS,inId);fill(output,outs,AudioManager.GET_DEVICES_OUTPUTS,outId);bindDesk();}
+ private void bindDesk(){
+  if(desk==null)return;
+  int i=input.getSelectedItemPosition(),o=output.getSelectedItemPosition();
+  desk.bind(i>=0&&i<ins.size()?ins.get(i):null,o>=0&&o<outs.size()?outs.get(o):null);
+ }
  private void applyTune(){if(updating||warmth==null||tracking==null||chop==null)return;MonitorService.quality=qualityMode.getSelectedItemPosition();MonitorService.latency=latencyMode.getSelectedItemPosition();MonitorService.range=voiceRange.getSelectedItemPosition();MonitorService.formant=formant.getProgress()-30;MonitorService.transition=transition.getProgress();MonitorService.tracking=tracking.getProgress();MonitorService.linkedTransition=linkedTransition.isChecked();MonitorService.tune=tune.isChecked();MonitorService.key=key.getSelectedItemPosition();MonitorService.scale=scale.getSelectedItemPosition();MonitorService.amount=amount.getProgress();MonitorService.speed=speed.getProgress();MonitorService.humanize=humanize.getProgress();MonitorService.flex=flex.getProgress();MonitorService.vibrato=vibrato.getProgress();MonitorService.classic=classic.isChecked();MonitorService.comp=comp.getProgress();MonitorService.space=space.getProgress();MonitorService.echo=echo.getProgress();MonitorService.tone=tone.getProgress()-100;MonitorService.gain=gain.getProgress();MonitorService.bpm=bpm.getProgress()+50;MonitorService.tempoSync=tempoSync.isChecked();MonitorService.duck=duck.getProgress();MonitorService.warmth=warmth.getProgress();
   MonitorService.doubles=doubles.getProgress();MonitorService.octave=octave.getProgress();
   MonitorService.grit=grit.getProgress();MonitorService.chop=chop.getProgress();
   MonitorService.applySettings();if(values!=null)values.setText("Correction "+MonitorService.amount+"% · Retune "+MonitorService.speed+" ms · Humanize "+MonitorService.humanize+"% · Comp "+MonitorService.comp+"% · Space "+MonitorService.space+"% · Echo "+MonitorService.echo+"% · "+(MonitorService.tempoSync?MonitorService.bpm+" BPM":"Free delay"));}
- private void updateStatus(){if(virtualStatusView!=null)virtualStatusView.setText(MonitorService.virtualMode?MonitorService.virtualStatus:"Micro virtuel inactif");if(projectsPanel!=null)projectsPanel.update();if(awaitingRecord){if(MonitorService.running){awaitingRecord=false;projectsPanel.recordShortcut();}else if((checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED&&!MonitorService.starting)||android.os.SystemClock.elapsedRealtime()>recordDeadline){awaitingRecord=false;Toast.makeText(this,MonitorService.status,Toast.LENGTH_LONG).show();}}boolean b=busy();input.setEnabled(!b);output.setEnabled(!b);channel.setEnabled(!b);buffer.setEnabled(!b);if(usbMulti!=null){usbMulti.setEnabled(!b);usbPair.setEnabled(!b&&usbMulti.isChecked());usbArm.setEnabled(MonitorService.running&&MonitorService.multiMode&&!MonitorService.nativeMultiArmed());usbMute.setEnabled(MonitorService.running&&MonitorService.multiMode);}mix.setEnabled(!b);start.setEnabled(!MonitorService.starting);String monitorTitle=MonitorService.running?"Couper le retour casque":"Activer le retour casque";if(!monitorTitle.contentEquals(start.getText()))start.setText(monitorTitle);latencyMode.setEnabled(!b);voiceRange.setEnabled(!b);status.setText(MonitorService.status);if(liveBadge!=null)updateStudioMeter();if(++tickCount%6==0)stats.setText(MonitorService.running?MonitorService.nativeStats():"");}
+ private void updateStatus(){if(virtualStatusView!=null)virtualStatusView.setText(MonitorService.virtualMode?MonitorService.virtualStatus:"Micro virtuel inactif");if(projectsPanel!=null)projectsPanel.update();if(awaitingRecord){if(MonitorService.running){awaitingRecord=false;projectsPanel.recordShortcut();}else if((checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED&&!MonitorService.starting)||android.os.SystemClock.elapsedRealtime()>recordDeadline){awaitingRecord=false;Toast.makeText(this,MonitorService.status,Toast.LENGTH_LONG).show();}}boolean b=busy();input.setEnabled(!b);output.setEnabled(!b);buffer.setEnabled(!b);mix.setEnabled(!b);
+  if(desk!=null)desk.update();
+  if(quickMute!=null){
+   boolean active=MonitorService.running&&MonitorService.multiMode;
+   quickMute.setVisibility(active?View.VISIBLE:View.GONE);
+   if(active){
+    int send=MonitorService.nativeDeskState()>>8;
+    String label=send==0?"Muet":"Couper";
+    if(!label.contentEquals(quickMute.getText()))quickMute.setText(label);
+    quickMute.setTextColor(send==0?StudioUi.GOLD:StudioUi.REC);
+   }
+  }
+  latencyMode.setEnabled(!b);voiceRange.setEnabled(!b);status.setText(MonitorService.status);if(liveBadge!=null)updateStudioMeter();if(++tickCount%6==0)stats.setText(MonitorService.running?MonitorService.nativeStats():"");}
  private String formatted(SeekBar s){String u=units.get(s);int p=s.getProgress();if("formant".equals(u))return String.format(Locale.FRANCE,"%+.1f st",(p-30)/10f);if("tone".equals(u))return String.format(Locale.FRANCE,"%+d",p-100);if("BPM".equals(u))return (p+50)+" BPM";return p+("ms".equals(u)?" ms":" %");}
  private SeekBar knob(LinearLayout l,String label,int max,int value){
   LinearLayout row=StudioUi.row(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);l.addView(row);
@@ -148,8 +166,8 @@ public class MainActivity extends Activity {
  private void showPage(int index){
   int previous=currentPage;
   currentPage=Math.max(0,Math.min(pages.length-1,index));
-  String[] titles={"Studio","Auto-Tune","Effets","Audio USB","Ingénieur du son","Perfect Voice","FX Pro","Outils du studio","Mixeur","Ajouter une piste"};
-  String[] notes={"","Correction du micro","Préréglages du micro","Entrée et retour casque","Prise sélectionnée","Voix en direct","Réglages du micro","Projet et matériel","Gain par piste","Audio ou piste vide"};
+  String[] titles={"Studio","Auto-Tune","Effets","Carte son","Ingénieur du son","Perfect Voice","FX Pro","Outils du studio","Mixeur","Ajouter une piste"};
+  String[] notes={"","Correction du micro","Préréglages du micro","Entrées et sorties USB","Prise sélectionnée","Voix en direct","Réglages du micro","Projet et matériel","Gain par piste","Audio ou piste vide"};
   if(previous!=currentPage&&getCurrentFocus() instanceof EditText){
    View focus=getCurrentFocus();
    getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(focus.getWindowToken(),0);
@@ -187,7 +205,7 @@ public class MainActivity extends Activity {
  }
  private void updateStudioMeter(){
   boolean rec=MonitorService.nativeRecording(),running=MonitorService.running;
-  String state=rec?"● REC":running?"● LIVE":MonitorService.starting?"Connexion…":ins.isEmpty()||outs.isEmpty()?"USB déconnecté":"USB disponible";
+  String state=rec?"● REC":running&&MonitorService.multiMode?"USB "+UsbProfile.pair(MonitorService.outputPair):running?"● LIVE":MonitorService.starting?"Connexion…":ins.isEmpty()||outs.isEmpty()?"USB déconnecté":"USB disponible";
   if(!state.contentEquals(liveBadge.getText()))liveBadge.setText(state);
   liveBadge.setTextColor(rec?StudioUi.REC:running?StudioUi.MINT:StudioUi.MUTED);
   StudioUi.recordState(recordShortcut,rec,awaitingRecord);
@@ -261,6 +279,11 @@ public class MainActivity extends Activity {
   pageTitle=StudioUi.heading(this,"hiji",17);StudioUi.ellipsis(pageTitle);identity.addView(pageTitle);
   liveBadge=StudioUi.label(this,"",11,StudioUi.MUTED);
   StudioUi.ellipsis(liveBadge);identity.addView(liveBadge);
+  quickMute=StudioUi.button(this,"Muet",false);quickMute.setVisibility(View.GONE);
+  quickMute.setTextSize(12);quickMute.setOnClickListener(v->{
+   if(desk==null)return;
+   if((MonitorService.nativeDeskState()>>8)==0)showPage(3);else desk.mute();
+  });top.addView(quickMute);
   Button route=StudioUi.icon(this,6,"Régler le retour casque et la carte USB");
   StudioUi.iconSlot(top,route);route.setOnClickListener(v->toggleDrawer(3));navButtons[3]=route;
   exportButton=StudioUi.icon(this,15,"Exporter le morceau en WAV 24 bits");
@@ -343,7 +366,7 @@ public class MainActivity extends Activity {
   start=StudioUi.button(this,"Activer le retour casque",true);
   start.setOnClickListener(v->{
    if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de couper le retour",Toast.LENGTH_SHORT).show();}
-   else if(MonitorService.running)stopService(new Intent(this,MonitorService.class));
+   else if(MonitorService.running){if(MonitorService.multiMode){desk.mute();projectsPanel.stopPlayback();}stopService(new Intent(this,MonitorService.class));}
    else start();
   });
   LinearLayout more=pages[7];
@@ -362,9 +385,9 @@ public class MainActivity extends Activity {
   Button undoEdit=StudioUi.button(this,"Annuler la dernière édition",false);StudioUi.action(more,undoEdit);undoEdit.setOnClickListener(v->projectsPanel.undoTrackEdit());
   Button recover=StudioUi.button(this,"Récupérer les prises perdues",false);StudioUi.action(more,recover);recover.setOnClickListener(v->projectsPanel.recoverHiddenTakes());
   StudioUi.section(more,"MATÉRIEL ET EXPORT");
-  Button audient=StudioUi.button(this,"Audient iD22 · expérimental",false);
+  Button audient=StudioUi.button(this,"Audient iD22 · diagnostic",false);
   StudioUi.action(more,audient);audient.setOnClickListener(v->{
-   if(MonitorService.nativeRecording()||projectsPanel.isFinalizing()){Toast.makeText(this,"Termine la prise ou le rendu avant le diagnostic",Toast.LENGTH_SHORT).show();return;}
+   if(busy()||MonitorService.nativeRecording()||projectsPanel.isFinalizing()){Toast.makeText(this,"Déconnecte le retour et termine la prise avant le diagnostic",Toast.LENGTH_SHORT).show();return;}
    projectsPanel.stopPlayback();startActivity(new Intent(this,AudientActivity.class));
   });
   Button exportSong=StudioUi.button(this,"Exporter le mix · WAV 24 bits",true);StudioUi.action(more,exportSong);exportSong.setOnClickListener(v->projectsPanel.exportSong());
@@ -468,20 +491,31 @@ public class MainActivity extends Activity {
   Button loadMix=StudioUi.button(this,"Importer une proposition ChatGPT",true);ai.addView(loadMix);loadMix.setOnClickListener(v->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),PATCH_IMPORT));
   Button undo=StudioUi.button(this,"Annuler le dernier mix importé",false);ai.addView(undo);undo.setOnClickListener(v->{if(undoMix==null){Toast.makeText(this,"Aucun mix à annuler",Toast.LENGTH_SHORT).show();return;}if(MonitorService.nativeRecording()){Toast.makeText(this,"Termine la prise avant de modifier le mix",Toast.LENGTH_SHORT).show();return;}java.util.Map<String,Integer> prev=undoMix;undoMix=null;applyMix(prev);});
   l=pages[3];
-  StudioUi.action(l,start);LinearLayout usb=StudioUi.panel(this);l.addView(usb);usb.addView(StudioUi.label(this,"INTERFACE AUDIO  /  USB",11,StudioUi.ACC));
-  usb.addView(StudioUi.label(this,"Casque à faible volume. Retour direct de la carte coupé. Arrêt via la notification.",12,StudioUi.MUTED));
-  input=spinner(usb,"Entrée USB");output=spinner(usb,"Sortie USB");channel=spinner(usb,"Canal micro","1","2","3","4","5","6","7","8");channel.setSelection(MonitorService.channel);buffer=spinner(usb,"Buffer sortie (bursts)","1","2","3","4","5","6","7","8");buffer.setSelection(MonitorService.bursts-1);
-  usbMulti=new Switch(this);usbMulti.setText("Audient / USB 8 canaux (essai)");usbMulti.setChecked(MonitorService.multiMode);usb.addView(usbMulti);
-  usbPair=spinner(usb,"Paire USB de retour (pas le routage optique)","1 / 2","3 / 4","5 / 6","7 / 8");usbPair.setSelection(MonitorService.outputPair);
-  Button useAudientPair=StudioUi.button(this,"Utiliser la paire Audient confirmée",false);usb.addView(useAudientPair);useAudientPair.setOnClickListener(v->{if(busy()){Toast.makeText(this,"Arrête le monitoring",Toast.LENGTH_SHORT).show();return;}int p=getSharedPreferences("audient_route",MODE_PRIVATE).getInt("pair",-1);if(p<0||p>3){Toast.makeText(this,"Confirme d’abord le test sonore dans Audient Control",Toast.LENGTH_LONG).show();return;}usbMulti.setChecked(true);usbPair.setSelection(p);Toast.makeText(this,"Paire sélectionnée · retour vocal démarrera muet",Toast.LENGTH_SHORT).show();});
-  usb.addView(StudioUi.label(this,"Mode 8 canaux : commence muet, vocal plafonné à −18 dBFS. Baisse le volume physique et éloigne le micro des enceintes. Les paires ne sont pas encore identifiées. Ce n’est pas une protection anti-larsen.",12,StudioUi.MUTED));
-  usbArm=StudioUi.button(this,"Activer le retour vocal",true);usb.addView(usbArm);usbArm.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Retour vocal USB").setMessage("Volume physique au minimum, micro éloigné des enceintes. Activer uniquement la paire choisie ?").setNegativeButton("Annuler",null).setPositiveButton("Activer",(d,w)->{if(MonitorService.nativeArmMulti())MonitorService.status="USB 8 canaux · retour vocal armé";updateStatus();}).show());
-  usbMute=StudioUi.button(this,"STOP · couper le retour et la lecture",false);usb.addView(usbMute);usbMute.setOnClickListener(v->{MonitorService.nativeMuteMulti();projectsPanel.stopPlayback();if(MonitorService.running)MonitorService.status="Retour vocal coupé";updateStatus();});
-  mix=new Switch(this);mix.setText("Partage audio (YouTube / autres apps)");mix.setChecked(MonitorService.mix);usb.addView(mix);
-  Button refresh=StudioUi.button(this,"Détecter la carte USB",false);usb.addView(refresh);refresh.setOnClickListener(v->{if(!busy())refresh();scheduleUsbRescan();});
-  gain=knob(usb,"Niveau voix · casque et prise",100,MonitorService.gain);
+  desk=new UsbDesk(this,l,start,()->{if(!busy())refresh();scheduleUsbRescan();},()->projectsPanel.stopPlayback(),()->audient.performClick());
+  LinearLayout usb=fold(l,"Appareils et réglages audio",false);
+  input=spinner(usb,"Entrée USB");output=spinner(usb,"Sortie USB");
+  AdapterView.OnItemSelectedListener pickRoute=new AdapterView.OnItemSelectedListener(){
+   public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!busy())bindDesk();}
+   public void onNothingSelected(AdapterView<?> p){}
+  };
+  input.setOnItemSelectedListener(pickRoute);output.setOnItemSelectedListener(pickRoute);
+  buffer=spinner(usb,"Tampon de sortie · augmente si ça craque","1","2","3","4","5","6","7","8");
+  buffer.setSelection(MonitorService.bursts-1);
+  mix=new Switch(this);mix.setText("Partage audio avec les autres applis");mix.setChecked(MonitorService.mix);usb.addView(mix);
+  StudioUi.gap(usb,12);
+  gain=knob(usb,"Niveau voix · prise traitée",100,MonitorService.gain);
+  usb.addView(StudioUi.label(this,"Ce niveau règle aussi ta voix dans le retour. Le réglage d’écoute en mode studio est indépendant.",12,StudioUi.MUTED));
+  StudioUi.gap(usb,12);
   stats=StudioUi.label(this,"",11,StudioUi.MUTED);stats.setTextIsSelectable(true);usb.addView(stats);
-  if(MonitorService.inputId<0){usb.setVisibility(View.VISIBLE);}
+  Button copyAudio=StudioUi.button(this,"Copier le diagnostic audio",false);
+  usb.addView(copyAudio);copyAudio.setOnClickListener(v->{
+   StringBuilder data=new StringBuilder("Hiji 19 · ").append(MonitorService.status).append("\n");
+   for(AudioDeviceInfo d:ins)data.append("IN ").append(d.getProductName()).append(" ").append(java.util.Arrays.toString(d.getChannelCounts())).append(" · ").append(java.util.Arrays.toString(d.getSampleRates())).append("\n");
+   for(AudioDeviceInfo d:outs)data.append("OUT ").append(d.getProductName()).append(" ").append(java.util.Arrays.toString(d.getChannelCounts())).append(" · ").append(java.util.Arrays.toString(d.getSampleRates())).append("\n");
+   data.append("Micro ").append(desk.mic()+1).append(" · paire ").append(UsbProfile.pair(desk.pair())).append(" · profil ").append(voiceRange.getSelectedItem()).append("\n").append(MonitorService.nativeStats());
+   android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+   if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("Hiji USB",data));
+  });
   showPreset();
   tune.setOnCheckedChangeListener((v,on)->applyTune());
   AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyTune();}public void onNothingSelected(AdapterView<?> p){}};
@@ -501,10 +535,19 @@ public class MainActivity extends Activity {
  private void start(){if(busy())return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){waitingMonitorPermission=!awaitingRecord&&!virtualRequested;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;}
   refresh();
   if(ins.isEmpty()||outs.isEmpty()){scheduleUsbRescan();MonitorService.status="Route audio USB non disponible · reconnecte la carte et relance Détecter";awaitingRecord=false;updateStatus();showPage(3);Toast.makeText(this,MonitorService.status,Toast.LENGTH_LONG).show();return;}
-  boolean multi=usbMulti.isChecked()&&!virtualRequested;if(!multi&&channel.getSelectedItemPosition()>1){Toast.makeText(this,"Choisis le canal 1 ou 2, ou active USB 8 canaux",Toast.LENGTH_LONG).show();awaitingRecord=false;return;}
+  boolean multi=desk.multi()&&!virtualRequested;
+  if(awaitingRecord&&multi)Toast.makeText(this,"REC · retour USB coupé. Touche Muet pour choisir ton écoute.",Toast.LENGTH_LONG).show();
+  int inIndex=input.getSelectedItemPosition(),outIndex=output.getSelectedItemPosition();
+  if(inIndex<0||inIndex>=ins.size()||outIndex<0||outIndex>=outs.size()||multi&&desk.rate()==0||!multi&&desk.mic()>1){
+   awaitingRecord=false;showPage(3);
+   Toast.makeText(this,"Vérifie les appareils, la fréquence et le canal du micro.",Toast.LENGTH_LONG).show();return;
+  }
+  if(multi&&projectsPanel!=null)projectsPanel.stopPlayback();
   applyTune();
-  MonitorService.starting=true;MonitorService.status="Demarrage...";
-  Intent i=new Intent(this,MonitorService.class).putExtra("input",ins.get(input.getSelectedItemPosition()).getId()).putExtra("output",outs.get(output.getSelectedItemPosition()).getId()).putExtra("channel",channel.getSelectedItemPosition()).putExtra("bursts",buffer.getSelectedItemPosition()+1).putExtra("mix",true).putExtra("virtual",virtualRequested).putExtra("multi",multi).putExtra("pair",usbPair.getSelectedItemPosition());
+  MonitorService.starting=true;MonitorService.status="Connexion…";
+  Intent i=new Intent(this,MonitorService.class).putExtra("input",ins.get(inIndex).getId()).putExtra("output",outs.get(outIndex).getId())
+     .putExtra("channel",desk.mic()).putExtra("bursts",buffer.getSelectedItemPosition()+1).putExtra("mix",mix.isChecked())
+     .putExtra("virtual",virtualRequested).putExtra("multi",multi).putExtra("pair",desk.pair()).putExtra("usbRate",desk.rate());
   try{startForegroundService(i);}catch(RuntimeException ex){MonitorService.starting=false;MonitorService.status="Erreur : "+ex.getMessage();}
   updateStatus();
  }
