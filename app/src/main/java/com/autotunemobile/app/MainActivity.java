@@ -402,6 +402,12 @@ public class MainActivity extends Activity {
   musical.addView(right,new LinearLayout.LayoutParams(0,-2,2));
   key=spinner(left,"Tonalité","C","C#","D","D#","E","F","F#","G","G#","A","A#","B");key.setSelection(MonitorService.key);
   scale=spinner(right,"Gamme","Chromatique","Majeure","Mineure naturelle");scale.setSelection(MonitorService.scale);
+  StudioUi.gap(pitch,6);
+  voiceRange=spinner(pitch,"Tessiture · réglable à l’arrêt","Grave · 55–600 Hz","Alto / ténor · 80–1 000 Hz","Soprano · 140–1 400 Hz","Large · 55–1 400 Hz","Aigus stables · 55–1 400 Hz");
+  if(!busy())MonitorService.range=Math.max(0,Math.min(4,getSharedPreferences("voice_profile",MODE_PRIVATE).getInt("range",4)));
+  voiceRange.setSelection(MonitorService.range);
+  pitch.addView(StudioUi.label(this,"Aigus stables limite les sauts de note pendant le vibrato et garde tes graves.",12,StudioUi.MINT));
+  StudioUi.gap(pitch,8);
   amount=knob(pitch,"Correction",100,MonitorService.amount);
   speed=knob(pitch,"Retune",200,MonitorService.speed);
   analyzeButton=StudioUi.button(this,"Détecter la tonalité d’un fichier",false);pitch.addView(analyzeButton);
@@ -414,7 +420,7 @@ public class MainActivity extends Activity {
   LinearLayout adv=fold(l,"Réglages vocaux avancés · MAX",false);
   qualityMode=spinner(adv,"Qualité DSP","Eco","HQ (mode précédent)","MAX (plus de CPU)");qualityMode.setSelection(MonitorService.quality);
   latencyMode=spinner(adv,"Latence du moteur · modifier à l'arrêt","Live","Live+ (10 ms DSP)","Studio (40 ms DSP)");latencyMode.setSelection(MonitorService.latency);
-  voiceRange=spinner(adv,"Tessiture · modifier à l'arrêt","Grave 55–600 Hz","Alto / ténor 80–1000 Hz","Soprano 140–1400 Hz","Large 55–1400 Hz");voiceRange.setSelection(MonitorService.range);
+
   adv.addView(StudioUi.label(this,"Live conseillé pour le casque. Studio ajoute un délai et n'est pas encore compensé dans les prises.",12,StudioUi.MUTED));
   formant=knob(adv,"Formants · −3 à +3 demi-tons",60,MonitorService.formant+30);
   tracking=knob(adv,"Tracking · sensibilité de détection",100,MonitorService.tracking);
@@ -479,7 +485,12 @@ public class MainActivity extends Activity {
   showPreset();
   tune.setOnCheckedChangeListener((v,on)->applyTune());
   AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyTune();}public void onNothingSelected(AdapterView<?> p){}};
-  key.setOnItemSelectedListener(listen);scale.setOnItemSelectedListener(listen);qualityMode.setOnItemSelectedListener(listen);latencyMode.setOnItemSelectedListener(listen);voiceRange.setOnItemSelectedListener(listen);
+  key.setOnItemSelectedListener(listen);scale.setOnItemSelectedListener(listen);qualityMode.setOnItemSelectedListener(listen);latencyMode.setOnItemSelectedListener(listen);voiceRange.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+   public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
+    if(!busy()&&!updating){MonitorService.range=pos;getSharedPreferences("voice_profile",MODE_PRIVATE).edit().putInt("range",pos).apply();applyTune();}
+   }
+   public void onNothingSelected(AdapterView<?> p){}
+  });
   SeekBar.OnSeekBarChangeListener knobs=new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){if((u||(!updating&&s instanceof StudioControls.Dial))&&(selectedFx>=0||selectedArtist>=0||MonitorService.presetIndex>=0||customPresetName!=null)){selectedFx=-1;selectedArtist=-1;MonitorService.presetIndex=-1;customPresetName=null;showPreset();}updateReadout(s);applyTune();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}};
   doubles.setOnSeekBarChangeListener(knobs);octave.setOnSeekBarChangeListener(knobs);
   grit.setOnSeekBarChangeListener(knobs);chop.setOnSeekBarChangeListener(knobs);

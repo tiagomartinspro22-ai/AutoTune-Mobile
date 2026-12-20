@@ -6,18 +6,18 @@ use rtrb::Consumer;
 #[derive(Clone,Copy)]
 pub struct Telemetry { hz:f32, target_midi:f32, cents_error:f32, confidence:f32, output_midi:f32 }
 fn empty()->Telemetry {Telemetry{hz:0.0,target_midi:-1.0,cents_error:0.0,confidence:0.0,output_midi:-1.0}}
-pub struct MobileEngine { engine:Engine, rx:Option<Consumer<PitchFrame>>, settings:Settings, enabled:bool, fade:usize, latest:Telemetry, tier:QualityTier, formant:f32, transition:Option<f32>, tracking:f32 }
+pub struct MobileEngine { steady:bool, high:bool, silent:usize, engine:Engine, rx:Option<Consumer<PitchFrame>>, settings:Settings, enabled:bool, fade:usize, latest:Telemetry, tier:QualityTier, formant:f32, transition:Option<f32>, tracking:f32 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn skato_create(rate:u32)->*mut MobileEngine {skato_create_configured(rate,0,1)}
+pub extern "C" fn skato_create(rate:u32)->*mut MobileEngine {skato_create_configured(rate,0,4)}
 #[unsafe(no_mangle)]
 pub extern "C" fn skato_create_configured(rate:u32,latency:i32,range:i32)->*mut MobileEngine {
     if !(44100..=192000).contains(&rate) {return std::ptr::null_mut();}
-    let mut engine=Engine::new(EngineConfig{sample_rate:rate as f32,channels:1,max_block:4096,latency_mode:match latency{1=>LatencyMode::LivePlus,2=>LatencyMode::Studio,_=>LatencyMode::Live},voice_range:match range{0=>VoiceRange::LowMale,2=>VoiceRange::Soprano,3=>VoiceRange::Wide,_=>VoiceRange::AltoTenor},..EngineConfig::default()});
+    let mut engine=Engine::new(EngineConfig{sample_rate:rate as f32,channels:1,max_block:4096,latency_mode:match latency{1=>LatencyMode::LivePlus,2=>LatencyMode::Studio,_=>LatencyMode::Live},voice_range:match range{0=>VoiceRange::LowMale,2=>VoiceRange::Soprano,3|4=>VoiceRange::Wide,_=>VoiceRange::AltoTenor},..EngineConfig::default()});
     let settings=Settings{engine:EngineKind::Natural,tier:QualityTier::Hq,humanize:35.0,flex_tune:10.0,preserve_vibrato:true,ignore_vibrato:true,retune_ms:35.0,amount:0.85,snap_min_cents:3.0,..Settings::default()};
     engine.set_settings(&settings);
     let rx=engine.take_telemetry();engine.set_telemetry_enabled(true);
-    Box::into_raw(Box::new(MobileEngine{engine,rx,settings,enabled:false,fade:0,latest:empty(),tier:QualityTier::Hq,formant:0.0,transition:None,tracking:50.0}))
+    Box::into_raw(Box::new(MobileEngine{steady:range==4,high:false,silent:0,engine,rx,settings,enabled:false,fade:0,latest:empty(),tier:QualityTier::Hq,formant:0.0,transition:None,tracking:50.0}))
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn skato_destroy(p:*mut MobileEngine){if !p.is_null(){drop(unsafe{Box::from_raw(p)});}}
@@ -40,7 +40,7 @@ pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize
     if !p.enabled{
         p.engine.reset();
         if let Some(rx)=p.rx.as_mut(){while rx.pop().is_ok(){}}
-        p.enabled=true;p.fade=0;p.latest=empty();
+        p.enabled=true;p.high=false;p.silent=0;p.fade=0;p.latest=empty();
     }
     let mut s=p.settings;
     s.tier=p.tier;s.formant_st=p.formant;s.transition_ms=p.transition;s.tracking=p.tracking;
@@ -51,6 +51,21 @@ pub unsafe extern "C" fn skato_process(p:*mut MobileEngine,data:*mut f32,n:usize
     s.humanize=humanize.clamp(0.0,100.0);s.flex_tune=flex.clamp(0.0,100.0);s.vibrato_depth=vibrato.clamp(0.0,1.0);
     s.preserve_vibrato=vibrato>0.0;s.ignore_vibrato=vibrato>0.0;
     s.engine=if classic!=0{EngineKind::Classic}else{EngineKind::Natural};s.snap_min_cents=0.0;
+    // Wider note hysteresis only in the upper register. A genuine leap still
+    // switches immediately. Keep the low voice and explicit legacy modes unchanged.
+    if p.steady {
+        if p.latest.hz>=650.0 {p.high=true;}
+        if p.latest.hz>0.0 {
+            p.silent=0;
+            if p.latest.hz<540.0 {p.high=false;}
+        } else {
+            p.silent=p.silent.saturating_add(n);
+            if p.silent>(p.engine.config().sample_rate*0.095) as usize {p.high=false;}
+        }
+        s.tolerance_cents=if p.high{28.0}else{8.0};
+        s.tolerance_ms=if p.high{85.0}else{0.0};
+        s.ignore_vibrato=p.high||vibrato>0.0;
+    }
     if s!=p.settings{p.engine.set_settings(&s);p.settings=s;}
     for block in buf.chunks_mut(4096){p.engine.process(&mut[block],&[]);}
     let fade_len=(p.engine.config().sample_rate*0.008) as usize;
@@ -123,7 +138,7 @@ mod tests{
 mod register_tests {
     use super::*;
     // Run the exported Android ABI, measuring both the tracker's Hz and the corrected waveform.
-    fn trial(range:i32, rate:u32, freq:f64, vibrato:bool, classic:i32)->(f32,f32,f32) {
+    fn trial(range:i32, rate:u32, freq:f64, vibrato:bool, classic:i32)->(f32,f32,f32,usize) {
         let p=skato_create_configured(rate,0,range);
         assert!(!p.is_null());
         let mut frame=empty();
@@ -131,7 +146,7 @@ mod register_tests {
         let mut buf=[0.0_f32;192];
         let mut ok=0;let mut total=0;let mut octave=0;
         let mut crossings=0;let mut n=0;let mut last=0.0;
-        let mut hz=0.0;
+        let mut hz=0.0;let mut switches=0;let mut prev=-1.0;
         unsafe {
             skato_advanced(p,2,0.0,-1.0,56.0);
             for b in 0..(rate as usize/192) {
@@ -153,6 +168,10 @@ mod register_tests {
                 }
                 if b*192>rate as usize/4 {
                     total+=1;
+                    if frame.target_midi>=0.0 {
+                        if prev>=0.0&&(frame.target_midi-prev).abs()>0.5 {switches+=1;}
+                        prev=frame.target_midi;
+                    }
                     let ratio=frame.hz/hz as f32;
                     if (ratio-1.0).abs()<0.04 {ok+=1;}
                     if (0.44..0.56).contains(&ratio){octave+=1;}
@@ -163,18 +182,24 @@ mod register_tests {
         let score=ok as f32/total as f32;
         let folds=octave as f32/total as f32;
         let actual=crossings as f32*rate as f32/n as f32;
-        println!("pitch-check range={range} rate={rate} input={freq} vib={vibrato} classic={classic} tracked={score:.3} folded={folds:.3} output={actual:.1}");
-        (score,folds,actual)
+        println!("pitch-check range={range} rate={rate} input={freq} vib={vibrato} classic={classic} tracked={score:.3} folded={folds:.3} output={actual:.1} switches={switches}");
+        (score,folds,actual,switches)
     }
-    #[test]fn upper_register_survey(){
-        for range in [1,3,2]{
-            for hz in [895.0,1011.0,1090.0,1255.0,1365.0]{
-                trial(range,48000,hz,false,0);
+    #[test]fn tracks_high_notes_without_folding(){
+        for rate in [44100,48000,88200,96000]{
+            for freq in [895.0,1011.0,1090.0,1255.0,1365.0]{
+                let (tracked,folds,output,_) = trial(4,rate,freq,false,0);
+                assert!(tracked>0.94&&folds<0.015,"rate={rate} freq={freq}");
+                let target=440.0*2.0_f64.powf((12.0*(freq/440.0).log2()).round()/12.0);
+                assert!(((output as f64/target)-1.0).abs()<0.013,"measured {output} vs {target}");
             }
-            trial(range,48000,1011.0,true,0);
+            let (tracked,folds,_,_)=trial(4,rate,1011.0,true,0);
+            assert!(tracked>0.94&&folds<0.02);
         }
-        for rate in [44100,88200,96000] {trial(3,rate,1011.0,true,0);}
-        trial(3,48000,1011.0,false,1);
-        trial(3,48000,107.0,false,0);
+        let plain=trial(3,48000,1011.0,true,0);
+        let steady=trial(4,48000,1011.0,true,0);
+        assert!(steady.3<=plain.3,"extra target switches");
+        assert!(trial(4,48000,1011.0,false,1).0>0.94);
+        assert!(trial(4,48000,107.0,false,0).0>0.94);
     }
 }

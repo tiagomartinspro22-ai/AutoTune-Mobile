@@ -38,7 +38,7 @@ public class MonitorService extends Service {
  static boolean tune=false;
  static int key=0,scale=0,amount=100,speed=12,gain=25,humanize=10,flex=0,vibrato=65,comp=0,space=0,echo=0,tone=0;
  static boolean classic=false,tempoSync=false;
- static int quality=2,latency=0,range=1,formant=0,transition=0,tracking=50;
+ static int quality=2,latency=0,range=4,formant=0,transition=0,tracking=50;
  static boolean linkedTransition=true;
  static int bpm=120,duck=0,warmth=0,presetIndex=-1;
  private AudioManager manager;

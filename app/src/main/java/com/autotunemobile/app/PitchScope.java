@@ -10,14 +10,15 @@ public final class PitchScope extends View {
  private final float[] raw=new float[100], out=new float[100], target=new float[100];
  private boolean active;
  private int next=0,used=0,key=0,mode=0;
- private float peak=0,confidence=0,dsp=0;
+ private float peak=0,confidence=0,dsp=0,hz=0,lastCenter=60;
  private static final String[] NOTES={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
  public PitchScope(Context c){super(c);Arrays.fill(raw,-1);Arrays.fill(out,-1);Arrays.fill(target,-1);setContentDescription("Courbe de hauteur vocale et niveau du microphone");}
  public void update(float[] a,int k,int m){
   if(!active&&a==null&&key==k&&mode==m)return;
   active=a!=null;key=k;mode=m;
-  if(a==null||a.length<6){next=used=0;peak=confidence=dsp=0;invalidate();return;}
+  if(a==null||a.length<6){next=used=0;peak=confidence=dsp=hz=0;lastCenter=60;invalidate();return;}
   raw[next]=a[0]>0?(float)(69+12*Math.log(a[0]/440)/Math.log(2)):-1;
+  hz=a[0];if(raw[next]>0)lastCenter=raw[next];
   target[next]=a[1];out[next]=a[2];peak=a[4];confidence=a[3];dsp=a[5];next=(next+1)%raw.length;used=Math.min(used+1,raw.length);invalidate();
  }
  private float d(float v){return v*getResources().getDisplayMetrics().density;}
@@ -33,9 +34,13 @@ public final class PitchScope extends View {
  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),pad=d(12),left=d(36),top=d(49),bottom=h-d(67),gh=bottom-top;
   if(gh<d(40)||w<d(120))return;
   p.setColor(StudioUi.PANEL);c.drawRoundRect(0,0,w,h,d(19),d(19),p);
-  int j=(next+raw.length-1)%raw.length;float center=used>0&&raw[j]>0?raw[j]:60;int low=Math.round(center)-6;
+  int j=(next+raw.length-1)%raw.length;float center=lastCenter;int low=Math.round(center)-6;
   text(c,used>0?"HAUTEUR VOCALE":"MICRO INACTIF",pad,d(21),11,StudioUi.MUTED);
   text(c,note(used>0?raw[j]:-1)+"  →  "+note(used>0?target[j]:-1),pad,d(39),15,0xfff0eaff);
+  if(used>0&&hz>0&&w>d(235)){
+   String pitch=Math.round(hz)+" Hz";p.setTextSize(d(13));
+   text(c,pitch,w-pad-p.measureText(pitch),d(39),13,confidence>.45f?StudioUi.MINT:StudioUi.GOLD);
+  }
   String latency=used>0?String.format(java.util.Locale.FRANCE,"DSP %.1f ms",dsp):"";p.setTextSize(d(11));text(c,latency,w-pad-p.measureText(latency),d(21),11,StudioUi.MINT);
   for(int k=0;k<12;k++){float y=top+k*gh/12;int midi=low+11-k;if(allowed(Math.floorMod(midi,12)))fill(c,left,y,w-pad,y+gh/12,0xff23213a);p.setColor(0xff343449);p.setStrokeWidth(1);c.drawLine(left,y,w-pad,y,p);if(k%2==0)text(c,NOTES[Math.floorMod(midi,12)],pad,y+d(10),9,StudioUi.MUTED);}
   for(int k=0;k<6;k++){float x=left+(w-pad-left)*k/5;p.setColor(0xff303141);c.drawLine(x,top,x,bottom,p);}
