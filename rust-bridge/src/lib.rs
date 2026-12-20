@@ -118,3 +118,63 @@ mod tests{
         }
     }
 }
+
+#[cfg(test)]
+mod register_tests {
+    use super::*;
+    // Run the exported Android ABI, measuring both the tracker's Hz and the corrected waveform.
+    fn trial(range:i32, rate:u32, freq:f64, vibrato:bool, classic:i32)->(f32,f32,f32) {
+        let p=skato_create_configured(rate,0,range);
+        assert!(!p.is_null());
+        let mut frame=empty();
+        let mut phase=0.0_f64;
+        let mut buf=[0.0_f32;192];
+        let mut ok=0;let mut total=0;let mut octave=0;
+        let mut crossings=0;let mut n=0;let mut last=0.0;
+        let mut hz=0.0;
+        unsafe {
+            skato_advanced(p,2,0.0,-1.0,56.0);
+            for b in 0..(rate as usize/192) {
+                for (i,s) in buf.iter_mut().enumerate() {
+                    let t=(b*192+i) as f64/rate as f64;
+                    hz=freq*if vibrato{1.0+0.017*(std::f64::consts::TAU*5.2*t).sin()}else{1.0};
+                    phase+=std::f64::consts::TAU*hz/rate as f64;
+                    let voice=phase.sin()+0.22*(phase*2.0).sin()+0.085*(phase*3.0).sin();
+                    *s=(0.23*voice*(t*80.0).min(1.0)) as f32;
+                }
+                skato_process(p,buf.as_mut_ptr(),buf.len(),1,0,0,1.0,5.0,0.0,0.0,0.0,classic,&mut frame);
+                for &s in &buf {
+                    assert!(s.is_finite());
+                    if b*192>rate as usize/4 {
+                        if s>0.0 && last<=0.0 {crossings+=1;}
+                        n+=1;
+                    }
+                    last=s;
+                }
+                if b*192>rate as usize/4 {
+                    total+=1;
+                    let ratio=frame.hz/hz as f32;
+                    if (ratio-1.0).abs()<0.04 {ok+=1;}
+                    if (0.44..0.56).contains(&ratio){octave+=1;}
+                }
+            }
+            skato_destroy(p);
+        }
+        let score=ok as f32/total as f32;
+        let folds=octave as f32/total as f32;
+        let actual=crossings as f32*rate as f32/n as f32;
+        println!("pitch-check range={range} rate={rate} input={freq} vib={vibrato} classic={classic} tracked={score:.3} folded={folds:.3} output={actual:.1}");
+        (score,folds,actual)
+    }
+    #[test]fn upper_register_survey(){
+        for range in [1,3,2]{
+            for hz in [895.0,1011.0,1090.0,1255.0,1365.0]{
+                trial(range,48000,hz,false,0);
+            }
+            trial(range,48000,1011.0,true,0);
+        }
+        for rate in [44100,88200,96000] {trial(3,rate,1011.0,true,0);}
+        trial(3,48000,1011.0,false,1);
+        trial(3,48000,107.0,false,0);
+    }
+}

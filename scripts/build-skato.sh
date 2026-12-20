@@ -26,7 +26,7 @@ cp "$SRC/THIRD-PARTY-NOTICES.txt" "$ROOT/app/src/main/assets/licenses/Skatotune-
 cd "$SRC"
 rustup toolchain install 1.99.0 --profile minimal
 rustup target add aarch64-linux-android --toolchain 1.99.0
-cargo +1.99.0 test -p autotune_android --release
+cargo +1.99.0 test -p autotune_android --release -- --nocapture
 NDK="$ANDROID_HOME/ndk/27.2.12479018"
 CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
 test -x "$CLANG"
