@@ -42,7 +42,8 @@ class Bus {
   std::fill_n(buf,2*frames,0.f);
   const int tag=owner.load(),go=playing.load();
   int i=0;
-  while(a!=b&&i<frames){
+  uint32_t budget=std::max(2048u,uint32_t(std::max(0,frames)));
+  while(a!=b&&i<frames&&budget--){
    const auto& c=q[a&(N-1)];
    if(c.tag==tag){
     if(go!=tag)break;
@@ -70,15 +71,17 @@ struct Desk {
   for(auto& m:peaks)m.store(0);
  }
  void scan(const float* src,int n,int channels){
+  if(!src||n<=0||channels<=0)return;
+  const int count=std::min(channels,8);
   float block[8]={};
-  for(int i=0;i<n;++i)for(int c=0;c<channels;++c){
+  for(int i=0;i<n;++i)for(int c=0;c<count;++c){
    float x=src[i*channels+c];
    if(std::isfinite(x))block[c]=std::max(block[c],std::abs(x));
   }
-  for(int c=0;c<channels;c++){
+  for(int c=0;c<count;c++){
    int v=int(10000*std::min(1.f,block[c]));
    int old=peaks[c].load(std::memory_order_relaxed);
-   if(v>old)peaks[c].store(v,std::memory_order_relaxed);
+   while(v>old&&!peaks[c].compare_exchange_weak(old,v,std::memory_order_relaxed)){}
   }
  }
  float test(int state){

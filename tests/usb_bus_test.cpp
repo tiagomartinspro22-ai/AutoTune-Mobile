@@ -14,6 +14,8 @@ int main(){
   b.release(id);b.pull(dst,256);assert(dst[3]==0);
  }
  usbdesk::Desk d;
+ float wide[20]={};wide[17]=.75f;wide[19]=1.f;d.scan(wide,2,10);assert(d.peaks[7]==7500);d.scan(nullptr,2,8);
+ {usbdesk::Bus seek;int old=seek.acquire();float stale[4096]={};for(int k=0;k<8;k++)assert(seek.push(old,stale,2048));int fresh=seek.acquire();assert(seek.push(fresh,buf,256)&&seek.begin(fresh));seek.pull(dst,256);assert(seek.queued(fresh)==16640-2048);for(int k=0;k<8;k++)seek.pull(dst,256);assert(dst[0]==buf[0]);}
  for(int rate:{44100,48000,88200,96000}){
   for(int mic=0;mic<8;mic++)for(int pair=0;pair<4;pair++){
    d.reset(rate,mic,pair);assert(d.mode(d.route)==0);
